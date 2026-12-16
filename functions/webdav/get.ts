@@ -24,8 +24,10 @@ export async function handleRequestGet({
   const range = (obj as unknown as {
     range?: { offset?: number; length?: number };
   }).range;
+  const requestedRange = request.headers.get("Range");
   let status = 200;
   if (
+    requestedRange &&
     range &&
     typeof range.offset === "number" &&
     typeof range.length === "number"
@@ -39,8 +41,12 @@ export async function handleRequestGet({
     headers.set("Content-Length", String(range.length));
   }
 
-  if (path.startsWith("_$flaredrive$/thumbnails/"))
+  if (path.startsWith("_$flaredrive$/thumbnails/")) {
     headers.set("Cache-Control", "max-age=31536000");
+  } else {
+    // 文件内容不走边缘缓存，避免 206 分片与完整内容互相污染、以及重新上传后拿到旧文件
+    headers.set("Cache-Control", "private, no-store");
+  }
 
   const url = new URL(request.url);
   if (url.searchParams.get("dl") === "1") {
