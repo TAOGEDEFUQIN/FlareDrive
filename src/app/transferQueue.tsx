@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { processTransferTask } from "./transfer";
+import { processTransferTask, SaveFileHandle } from "./transfer";
 
 export interface TransferTask {
   id: string;
@@ -13,6 +13,7 @@ export interface TransferTask {
   status: "pending" | "in-progress" | "completed" | "failed";
   remoteKey: string;
   file?: File;
+  handle?: SaveFileHandle;
   name: string;
   loaded: number;
   total: number;
@@ -47,6 +48,30 @@ export function useUploadEnqueue() {
         } as TransferTask)
     );
     setTransferTasks((tasks) => [...tasks, ...newTasks]);
+  };
+}
+
+export function useDownloadEnqueue() {
+  const setTransferTasks = useContext(SetTransferQueueContext);
+  return (task: {
+    key: string;
+    name: string;
+    size: number;
+    handle: SaveFileHandle;
+  }) => {
+    setTransferTasks((tasks) => [
+      ...tasks,
+      {
+        id: `d${Date.now()}-${taskSeq++}`,
+        type: "download",
+        status: "pending",
+        name: task.name,
+        remoteKey: task.key,
+        handle: task.handle,
+        loaded: 0,
+        total: task.size,
+      } as TransferTask,
+    ]);
   };
 }
 

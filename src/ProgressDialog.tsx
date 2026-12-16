@@ -17,7 +17,7 @@ import {
 import { useRef, useMemo, useState } from "react";
 import { TransferTask, useTransferQueue } from "./app/transferQueue";
 import { humanReadableSize } from "./app/utils";
-import { uploadTuning } from "./app/transfer";
+import { uploadTuning, downloadTuning } from "./app/transfer";
 import {
   CheckCircleOutline as CheckCircleOutlineIcon,
   ErrorOutline as ErrorOutlineIcon,
@@ -118,6 +118,7 @@ function ProgressDialog({
   const [tab, setTab] = useState(1);
   const transferQueue: TransferTask[] = useTransferQueue();
   const { partMB, concurrency } = uploadTuning();
+  const { concurrency: dlConcurrency } = downloadTuning();
 
   const tasks = useMemo(() => {
     const taskType = tab === 0 ? "download" : "upload";
@@ -155,10 +156,10 @@ function ProgressDialog({
       <Box sx={{ px: 3, pb: 2 }}>
         <Alert severity="info" icon={false} sx={{ py: 0.2 }}>
           <Typography variant="caption">
-            当前分片 {partMB} MB × {concurrency} 并发，已比默认的 100MB × 2 快约 1~2
-            倍。想再调可在控制台执行{" "}
-            <code>localStorage.setItem("flaredrive.concurrency","12")</code>{" "}
-            后刷新（越大不一定越快，超过线路带宽后不再提升）。
+            上传：{partMB} MB × {concurrency} 并发；下载：{dlConcurrency} 路并行。
+            仍嫌慢可在控制台执行{" "}
+            <code>localStorage.setItem("flaredrive.concurrency","24")</code>{" "}
+            后刷新（并发不是越大越好，超过线路带宽后会变慢）。
           </Typography>
         </Alert>
       </Box>

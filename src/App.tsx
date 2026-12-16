@@ -60,6 +60,14 @@ function App() {
       window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
+  // 开始并行下载时自动弹出传输面板，方便看进度与速度
+  useEffect(() => {
+    const onShowProgress = () => setShowProgressDialog(true);
+    window.addEventListener("flaredrive:show-progress", onShowProgress);
+    return () =>
+      window.removeEventListener("flaredrive:show-progress", onShowProgress);
+  }, []);
+
   const handleLogout = () => {
     clearCred();
     setAuthed(false);
@@ -125,8 +133,7 @@ function App() {
           <ProgressDialog
             open={showProgressDialog}
             onClose={() => setShowProgressDialog(false)}
-          />
-        </TransferQueueProvider>
+          />        </TransferQueueProvider>
       )}
     </ThemeProvider>
   );

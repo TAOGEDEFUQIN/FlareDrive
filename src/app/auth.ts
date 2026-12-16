@@ -146,27 +146,61 @@ export async function verifyCredential(user: string, pass: string) {
   return response.status === 207 || response.status === 200;
 }
 
-/** 下载文件：先取成 blob 再触发保存，这样一定能带上认证头 */
+/** HMAC-SHA256 → 十六进制，与后端 functions/webdav/utils.ts 的 signToken 对应 */
+async function signToken(secret: string, path: string, exp: number) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${path}\n${exp}`)
+  );
+  return [...new Uint8Array(signature)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * 生成带下载令牌的 /webdav 链接：
+ * 浏览器可以直接用它做原生下载/预览（支持 Range、断点续传），
+ * 不用把整个文件读成 Blob 塞进内存。
+ */
+export async function signedDownloadUrl(
+  key: string,
+  options?: { download?: boolean; ttlSeconds?: number }
+) {
+  const cred = getCred();
+  if (!cred) throw new Error("登录状态已失效，请重新登录");
+  const exp = Math.floor(Date.now() / 1000) + (options?.ttlSeconds ?? 3600);
+  const sig = await signToken(cred.p, key, exp);
+  const params = new URLSearchParams({
+    exp: String(exp),
+    sig,
+  });
+  if (options?.download) params.set("dl", "1");
+  return `/webdav/${encodeKey(key)}?${params}`;
+}
+
+/** 原生下载：交给浏览器流式写入磁盘，大文件也不会占用内存 */
 export async function downloadFile(key: string, filename?: string) {
-  const response = await window.fetch(`/webdav/${encodeKey(key)}`);
-  if (!response.ok) throw new Error(`下载失败：HTTP ${response.status}`);
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
+  const url = await signedDownloadUrl(key, { download: true });
   const anchor = document.createElement("a");
-  anchor.href = objectUrl;
+  anchor.href = url;
+  anchor.rel = "noopener";
   anchor.download = filename ?? key.replace(/\/$/, "").split("/").pop() ?? "file";
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
 }
 
-/** 直接预览（打开新标签页）：同样先取 blob，避免未认证 */
+/** 直接预览：新标签页打开带令牌的地址，可流式播放、可拖动进度条 */
 export async function openFile(key: string) {
-  const response = await window.fetch(`/webdav/${encodeKey(key)}`);
-  if (!response.ok) throw new Error(`打开失败：HTTP ${response.status}`);
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  window.open(objectUrl, "_blank", "noopener,noreferrer");
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+  const url = await signedDownloadUrl(key);
+  window.open(url, "_blank", "noopener,noreferrer");
 }
+

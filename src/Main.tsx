@@ -24,8 +24,12 @@ import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
 import { NameDialog, ConfirmDialog } from "./Dialogs";
 import { downloadFile, openFile } from "./app/auth";
-import { copyPaste, fetchPath } from "./app/transfer";
-import { useTransferQueue, useUploadEnqueue } from "./app/transferQueue";
+import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
+import {
+  useDownloadEnqueue,
+  useTransferQueue,
+  useUploadEnqueue,
+} from "./app/transferQueue";
 import type { SortKey, ViewMode } from "./Header";
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -139,6 +143,7 @@ function Main({
   const dragDepth = useRef(0);
   const transferQueue = useTransferQueue();
   const uploadEnqueue = useUploadEnqueue();
+  const downloadEnqueue = useDownloadEnqueue();
 
   const fetchFiles = useCallback(() => {
     fetchPath(cwd)
@@ -201,6 +206,46 @@ function Main({
     });
     return sorted;
   }, [files, search, sort]);
+
+  const handleDownload = useCallback(
+    async (file: FileItem) => {
+      const name =
+        file.key.replace(/\/$/, "").split("/").pop() ??
+        extractFilename(file.key) ??
+        "file";
+      const picker = (
+        window as unknown as {
+          showSaveFilePicker?: (options?: {
+            suggestedName?: string;
+          }) => Promise<SaveFileHandle>;
+        }
+      ).showSaveFilePicker;
+
+      // 大文件走多连接并行下载 + 直接写盘（单连接在这类线路上只有 ~0.7MB/s）
+      if (picker && file.size >= 8 * 1000 * 1000) {
+        try {
+          const handle = await picker({ suggestedName: name });
+          downloadEnqueue({
+            key: file.key,
+            name,
+            size: file.size,
+            handle,
+          });
+          window.dispatchEvent(new Event("flaredrive:show-progress"));
+          return;
+        } catch (error) {
+          if ((error as Error)?.name === "AbortError") return; // 用户取消保存
+          // 其余情况退回浏览器原生下载
+        }
+      }
+      try {
+        await downloadFile(file.key, name);
+      } catch (error) {
+        onError(error as Error);
+      }
+    },
+    [downloadEnqueue, onError]
+  );
 
   const handleOpen = useCallback(
     (file: FileItem) => {
@@ -330,7 +375,9 @@ function Main({
             onOpen={handleOpen}
             onRename={setRenameTarget}
             onDelete={setDeleteTarget}
-            onDownload={(file) => downloadFile(file.key).catch(onError)}
+            onDownload={(file) => {
+              handleDownload(file);
+            }}
             onShare={handleShare}
             emptyMessage={
               <Centered>

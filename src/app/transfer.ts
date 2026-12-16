@@ -1,6 +1,7 @@
 import pLimit from "p-limit";
 
 import { encodeKey, FileItem } from "../FileGrid";
+import { signedDownloadUrl } from "./auth";
 import { TransferTask } from "./transferQueue";
 
 const WEBDAV_ENDPOINT = "/webdav/";
@@ -118,8 +119,8 @@ export async function blobDigest(blob: Blob) {
  * 所以分片不要超过 64MB。实测（1.3GB 级文件）16MB × 8 并发比 32MB × 4 更快：
  * 前者约 4.7MB/s，后者约 1.7MB/s，单块 100MB × 2 并发约 1.5MB/s。
  */
-const DEFAULT_PART_MB = 16;
-const DEFAULT_CONCURRENCY = 8;
+const DEFAULT_PART_MB = 8;
+const DEFAULT_CONCURRENCY = 16;
 
 function readNumberSetting(key: string, fallback: number, min: number, max: number) {
   try {
@@ -132,11 +133,20 @@ function readNumberSetting(key: string, fallback: number, min: number, max: numb
 }
 
 export function uploadTuning() {
-  const partMB = readNumberSetting("flaredrive.partMB", DEFAULT_PART_MB, 8, 64);
+  const partMB = readNumberSetting("flaredrive.partMB", DEFAULT_PART_MB, 5, 64);
   const concurrency = Math.round(
-    readNumberSetting("flaredrive.concurrency", DEFAULT_CONCURRENCY, 1, 12)
+    readNumberSetting("flaredrive.concurrency", DEFAULT_CONCURRENCY, 1, 24)
   );
   return { partMB, concurrency, partSize: partMB * 1000 * 1000 };
+}
+
+/** 下载调优：单连接在这类跨境线路上很慢，实测 16 路并行约是单路的 4~5 倍 */
+export function downloadTuning() {
+  const chunkMB = readNumberSetting("flaredrive.dlChunkMB", 4, 1, 32);
+  const concurrency = Math.round(
+    readNumberSetting("flaredrive.dlConcurrency", 16, 1, 24)
+  );
+  return { chunkMB, concurrency, chunkSize: chunkMB * 1000 * 1000 };
 }
 
 /** 小于该体积走单次 PUT，超过则走分片并行上传 */
@@ -330,6 +340,11 @@ export async function processTransferTask({
   onTaskProgress?: (event: { loaded: number; total: number }) => void;
 }) {
   const { remoteKey, file } = task;
+
+  if (task.type === "download") {
+    return await downloadToHandle(remoteKey, task.total, task.handle!, onTaskProgress);
+  }
+
   if (task.type !== "upload" || !file) throw new Error("Invalid task");
   let thumbnailDigest = null;
 
@@ -372,5 +387,94 @@ export async function processTransferTask({
       body: file,
       onUploadProgress: onTaskProgress,
     });
+  }
+}
+
+export interface SaveFileHandle {
+  createWritable: (options?: { keepExistingData?: boolean }) => Promise<{
+    write: (data: {
+      type: "write";
+      position: number;
+      data: ArrayBuffer;
+    }) => Promise<void>;
+    close: () => Promise<void>;
+    abort?: () => Promise<void>;
+  }>;
+}
+
+/**
+ * 多连接并行下载并直接写盘（Chromium 的 File System Access API）。
+ * 这类跨境线路上单连接吞吐很低，16 路并行实测约为单路的 4~5 倍，
+ * 而且全程只占用 分片大小 × 并发数 的内存，1GB+ 的文件也不会撑爆浏览器。
+ */
+export async function downloadToHandle(
+  key: string,
+  size: number,
+  handle: SaveFileHandle,
+  onProgress?: (event: { loaded: number; total: number }) => void
+) {
+  const { chunkSize, concurrency } = downloadTuning();
+  const total = size;
+  const parts = Math.max(1, Math.ceil(total / chunkSize));
+  const url = await signedDownloadUrl(key);
+  const limit = pLimit(concurrency);
+  const writable = await handle.createWritable();
+
+  let loaded = 0;
+  let lastReportAt = 0;
+  const report = (force = false) => {
+    const now = performance.now();
+    if (!force && now - lastReportAt < 140) return;
+    lastReportAt = now;
+    onProgress?.({ loaded, total });
+  };
+
+  const fetchRange = async (index: number) => {
+    const start = index * chunkSize;
+    const end = Math.min(total - 1, start + chunkSize - 1);
+    const expected = end - start + 1;
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const response = await fetch(url, {
+          headers: { Range: `bytes=${start}-${end}` },
+        });
+        if (response.status === 206 || response.status === 200) {
+          const buffer = await response.arrayBuffer();
+          if (buffer.byteLength !== expected)
+            throw new Error(`分片长度不符：期望 ${expected}，实际 ${buffer.byteLength}`);
+          await writable.write({ type: "write", position: start, data: buffer });
+          loaded += buffer.byteLength;
+          report();
+          return;
+        }
+        if (response.status >= 500 || response.status === 429) {
+          await sleep(attempt * 800);
+          lastError = new Error(`分片 ${index + 1} 下载失败：HTTP ${response.status}`);
+          continue;
+        }
+        throw new Error(`下载失败：HTTP ${response.status}`);
+      } catch (error) {
+        lastError = error;
+        await sleep(attempt * 700);
+      }
+    }
+    throw lastError ?? new Error(`分片 ${index + 1} 下载失败`);
+  };
+
+  try {
+    await Promise.all(
+      Array.from({ length: parts }, (_, i) => limit(() => fetchRange(i)))
+    );
+    loaded = total;
+    report(true);
+    await writable.close();
+  } catch (error) {
+    try {
+      await writable.abort?.();
+    } catch {
+      /* ignore */
+    }
+    throw error;
   }
 }
