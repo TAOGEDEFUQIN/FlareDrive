@@ -51,8 +51,11 @@ export const onRequest: PagesFunction<{
   if (!bucket) return notFound();
 
   const skipAuth =
-    env.WEBDAV_PUBLIC_READ === "1" &&
-    ["GET", "HEAD", "PROPFIND"].includes(request.method);
+    (env.WEBDAV_PUBLIC_READ === "1" &&
+      ["GET", "HEAD", "PROPFIND"].includes(request.method)) ||
+    // 缩略图地址是内容摘要，无法被猜到，允许 <img> 直接加载（否则图床页会显示裂图）
+    (["GET", "HEAD"].includes(request.method) &&
+      path.startsWith("_$flaredrive$/thumbnails/"));
 
   if (!skipAuth) {
     if (!env.WEBDAV_USERNAME || !env.WEBDAV_PASSWORD)
