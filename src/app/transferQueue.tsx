@@ -8,6 +8,7 @@ import React, {
 import { processTransferTask } from "./transfer";
 
 export interface TransferTask {
+  id: string;
   type: "upload" | "download";
   status: "pending" | "in-progress" | "completed" | "failed";
   remoteKey: string;
@@ -27,12 +28,15 @@ export function useTransferQueue() {
   return useContext(TransferQueueContext);
 }
 
+let taskSeq = 0;
+
 export function useUploadEnqueue() {
   const setTransferTasks = useContext(SetTransferQueueContext);
   return (...requests: { basedir: string; file: File }[]) => {
     const newTasks = requests.map(
       ({ basedir, file }) =>
         ({
+          id: `t${Date.now()}-${taskSeq++}`,
           type: "upload",
           status: "pending",
           name: file.name,
@@ -52,42 +56,37 @@ export function TransferQueueProvider({
   children: React.ReactNode;
 }) {
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
-  const taskProcessing = useRef<TransferTask | null>(null);
-
-  function currentTaskUpdater(props: Partial<TransferTask>) {
-    const currentTask = taskProcessing.current!;
-    return (tasks: TransferTask[]) => {
-      const newTask: TransferTask = { ...currentTask, ...props };
-      const newTasks = tasks.map((t) =>
-        t === taskProcessing.current ? newTask : t
-      );
-      if (currentTask === taskProcessing.current)
-        taskProcessing.current = newTask;
-      return newTasks;
-    };
-  }
+  const activeTaskId = useRef<string | null>(null);
 
   useEffect(() => {
-    const taskToProcess = transferTasks.find(
-      (task) => task.status === "pending"
-    );
-    if (!taskToProcess || taskProcessing.current) return;
-    taskProcessing.current = taskToProcess;
+    if (activeTaskId.current) return;
+    const next = transferTasks.find((task) => task.status === "pending");
+    if (!next) return;
 
-    setTransferTasks(currentTaskUpdater({ status: "in-progress" }));
+    const taskId = next.id;
+    activeTaskId.current = taskId;
+    // 按 id 做纯函数式更新，避免依赖对象引用（StrictMode 下 updater 可能被调用两次）
+    const patch = (props: Partial<TransferTask>) =>
+      setTransferTasks((tasks) =>
+        tasks.map((task) => (task.id === taskId ? { ...task, ...props } : task))
+      );
+
+    patch({ status: "in-progress" });
 
     processTransferTask({
-      task: taskToProcess,
-      onTaskProgress: ({ loaded }) => {
-        setTransferTasks(currentTaskUpdater({ loaded }));
-      },
+      task: next,
+      onTaskProgress: ({ loaded }) => patch({ loaded }),
     })
       .then(() => {
-        setTransferTasks(currentTaskUpdater({ status: "completed" }));
-        taskProcessing.current = null;
+        patch({ status: "completed", loaded: next.total });
       })
       .catch((error) => {
-        setTransferTasks(currentTaskUpdater({ status: "failed", error }));
+        patch({ status: "failed", error });
+      })
+      .finally(() => {
+        activeTaskId.current = null;
+        // 主动触发一次调度，确保队列里的下一个任务继续
+        setTransferTasks((tasks) => [...tasks]);
       });
   }, [transferTasks]);
 
