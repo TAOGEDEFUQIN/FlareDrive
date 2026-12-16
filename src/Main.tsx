@@ -1,5 +1,4 @@
-// Main.tsx
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Breadcrumbs,
@@ -8,24 +7,38 @@ import {
   Link,
   Typography,
 } from "@mui/material";
-import { Home as HomeIcon, NoteAdd as NoteAddIcon } from "@mui/icons-material";
+import {
+  CloudUpload as CloudUploadIcon,
+  FolderOpen as FolderOpenIcon,
+  Home as HomeIcon,
+  NoteAdd as NoteAddIcon,
+} from "@mui/icons-material";
 
-import FileGrid, { encodeKey, FileItem, isDirectory } from "./FileGrid";
-import MultiSelectToolbar from "./MultiSelectToolbar";
+import FileGrid, {
+  encodeKey,
+  extractFilename,
+  FileItem,
+  isDirectory,
+} from "./FileGrid";
 import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
+import { NameDialog, ConfirmDialog } from "./Dialogs";
+import { downloadFile, openFile } from "./app/auth";
 import { copyPaste, fetchPath } from "./app/transfer";
 import { useTransferQueue, useUploadEnqueue } from "./app/transferQueue";
+import type { SortKey, ViewMode } from "./Header";
 
-// Centered helper
 function Centered({ children }: { children: React.ReactNode }) {
   return (
     <Box
       sx={{
         display: "flex",
+        flexDirection: "column",
+        gap: 2,
         justifyContent: "center",
         alignItems: "center",
-        height: "100%",
+        height: "46vh",
+        color: "text.secondary",
       }}
     >
       {children}
@@ -33,7 +46,6 @@ function Centered({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Breadcrumb component
 function PathBreadcrumb({
   path,
   onCwdChange,
@@ -43,20 +55,49 @@ function PathBreadcrumb({
 }) {
   const parts = path.replace(/\/$/, "").split("/");
 
+  const chipSx = {
+    fontSize: 13,
+    color: "text.secondary",
+    backgroundColor: (theme: any) =>
+      theme.palette.mode === "dark"
+        ? "rgba(26,29,48,0.7)"
+        : "rgba(255,255,255,0.78)",
+    border: "1px solid",
+    borderColor: (theme: any) =>
+      theme.palette.mode === "dark"
+        ? "rgba(255,255,255,0.07)"
+        : "rgba(255,255,255,0.9)",
+    padding: "5px 12px",
+    borderRadius: 999,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 0.5,
+    textDecoration: "none",
+  } as const;
+
   return (
-    <Breadcrumbs separator="›" sx={{ padding: 1 }}>
-      <Button onClick={() => onCwdChange("")} sx={{ minWidth: 0, padding: 0 }}>
-        <HomeIcon />
-      </Button>
+    <Breadcrumbs
+      separator="›"
+      sx={{ padding: "2px 4px", marginBottom: "14px", fontSize: 13 }}
+    >
+      <Box
+        onClick={() => onCwdChange("")}
+        sx={{ ...chipSx, cursor: "pointer" }}
+      >
+        <HomeIcon sx={{ fontSize: 16, color: "primary.main" }} />
+        根目录
+      </Box>
       {parts.map((part, index) =>
         index === parts.length - 1 ? (
-          <Typography key={index} color="text.primary">
+          <Box key={index} sx={{ ...chipSx, color: "text.primary" }}>
             {part}
-          </Typography>
+          </Box>
         ) : (
           <Link
             key={index}
             component="button"
+            underline="none"
+            sx={{ ...chipSx, cursor: "pointer" }}
             onClick={() => {
               onCwdChange(parts.slice(0, index + 1).join("/") + "/");
             }}
@@ -69,70 +110,36 @@ function PathBreadcrumb({
   );
 }
 
-// DropZone wrapper
-function DropZone({
-  children,
-  onDrop,
-}: {
-  children: React.ReactNode;
-  onDrop: (files: FileList) => void;
-}) {
-  const [dragging, setDragging] = useState(false);
-
-  return (
-    <Box
-      sx={{
-        flexGrow: 1,
-        overflowY: "auto",
-        backgroundColor: (theme) => theme.palette.background.default,
-        filter: dragging ? "brightness(0.9)" : "none",
-        transition: "filter 0.2s",
-      }}
-      onDragEnter={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        onDrop(e.dataTransfer.files);
-        setDragging(false);
-      }}
-    >
-      {children}
-    </Box>
-  );
-}
-
-// Main Component
 function Main({
   search,
+  view,
+  sort,
   onError,
 }: {
   search: string;
+  view: ViewMode;
+  sort: SortKey;
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [multiSelected, setMultiSelected] = useState<string[] | null>(null);
   const [showUploadDrawer, setShowUploadDrawer] = useState(false);
   const [showTextPadDrawer, setShowTextPadDrawer] = useState(false);
   const [lastUploadKey, setLastUploadKey] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
+  const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FileItem | null>(null);
+  const [createFolderOpen, setCreateFolderOpen] = useState(false);
+
+  const dragDepth = useRef(0);
   const transferQueue = useTransferQueue();
   const uploadEnqueue = useUploadEnqueue();
 
   const fetchFiles = useCallback(() => {
     fetchPath(cwd)
-      .then((files) => {
-        setFiles(files);
-        setMultiSelected(null);
-      })
+      .then((next) => setFiles(next))
       .catch(onError)
       .finally(() => setLoading(false));
   }, [cwd, onError]);
@@ -142,6 +149,13 @@ function Main({
   useEffect(() => {
     fetchFiles();
   }, [fetchFiles]);
+
+  useEffect(() => {
+    const openCreateFolder = () => setCreateFolderOpen(true);
+    window.addEventListener("flaredrive:create-folder", openCreateFolder);
+    return () =>
+      window.removeEventListener("flaredrive:create-folder", openCreateFolder);
+  }, []);
 
   useEffect(() => {
     if (!transferQueue.length) return;
@@ -154,71 +168,219 @@ function Main({
     }
   }, [cwd, fetchFiles, lastUploadKey, transferQueue]);
 
-  const filteredFiles = useMemo(
-    () =>
-      (search
-        ? files.filter((file) =>
-            file.key.toLowerCase().includes(search.toLowerCase())
-          )
-        : files
-      ).sort((a, b) => (isDirectory(a) ? -1 : isDirectory(b) ? 1 : 0)),
-    [files, search]
+  const visibleFiles = useMemo(() => {
+    const filtered = search
+      ? files.filter((file) =>
+          file.key.toLowerCase().includes(search.toLowerCase())
+        )
+      : files;
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (isDirectory(a) !== isDirectory(b)) return isDirectory(a) ? -1 : 1;
+      switch (sort) {
+        case "name-asc":
+          return a.key.localeCompare(b.key, "zh-CN");
+        case "name-desc":
+          return b.key.localeCompare(a.key, "zh-CN");
+        case "time-asc":
+          return (
+            new Date(a.uploaded).getTime() - new Date(b.uploaded).getTime()
+          );
+        case "size-asc":
+          return a.size - b.size;
+        case "size-desc":
+          return b.size - a.size;
+        default:
+          return (
+            new Date(b.uploaded).getTime() - new Date(a.uploaded).getTime()
+          );
+      }
+    });
+    return sorted;
+  }, [files, search, sort]);
+
+  const handleOpen = useCallback(
+    (file: FileItem) => {
+      if (isDirectory(file)) {
+        setCwd(file.key.endsWith("/") ? file.key : `${file.key}/`);
+        return;
+      }
+      openFile(file.key).catch(onError);
+    },
+    [onError]
   );
 
-  const handleMultiSelect = useCallback((key: string) => {
-    setMultiSelected((prev) => {
-      if (prev === null) return [key];
-      if (prev.includes(key)) {
-        const updated = prev.filter((k) => k !== key);
-        return updated.length ? updated : null;
-      }
-      return [...prev, key];
-    });
+  const handleShare = useCallback((file: FileItem) => {
+    const url = new URL(
+      `/webdav/${encodeKey(file.key)}`,
+      window.location.href
+    ).toString();
+    if (navigator.share) {
+      navigator.share({ url }).catch(() => undefined);
+    } else {
+      navigator.clipboard?.writeText(url).catch(() => undefined);
+    }
   }, []);
 
+  const submitRename = async (newName: string) => {
+    if (!renameTarget) return;
+    const isDir = isDirectory(renameTarget);
+    const target = `${cwd}${newName}${isDir ? "/" : ""}`;
+    if (target === renameTarget.key) {
+      setRenameTarget(null);
+      return;
+    }
+    try {
+      await copyPaste(renameTarget.key, target, true);
+      setRenameTarget(null);
+      fetchFiles();
+    } catch (error) {
+      onError(error as Error);
+    }
+  };
+
+  const submitDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await fetch(`/webdav/${encodeKey(deleteTarget.key)}`, {
+        method: "DELETE",
+      });
+      setDeleteTarget(null);
+      fetchFiles();
+    } catch (error) {
+      onError(error as Error);
+    }
+  };
+
+  const submitCreateFolder = async (name: string) => {
+    if (name.includes("/")) {
+      onError(new Error("文件夹名称不能包含 /"));
+      return;
+    }
+    try {
+      await fetch(`/webdav/${encodeKey(`${cwd}${name}`)}`, {
+        method: "MKCOL",
+      });
+      setCreateFolderOpen(false);
+      fetchFiles();
+    } catch (error) {
+      onError(error as Error);
+    }
+  };
+
   return (
-    <>
+    <Box
+      sx={{ flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+      onDragEnter={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={() => {
+        dragDepth.current -= 1;
+        if (dragDepth.current <= 0) {
+          dragDepth.current = 0;
+          setDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        uploadEnqueue(
+          ...Array.from(e.dataTransfer.files).map((file) => ({
+            file,
+            basedir: cwd,
+          }))
+        );
+      }}
+    >
       {cwd && <PathBreadcrumb path={cwd} onCwdChange={setCwd} />}
 
-      {loading ? (
-        <Centered>
-          <CircularProgress />
-        </Centered>
-      ) : (
-        <DropZone
-          onDrop={(files) => {
-            uploadEnqueue(
-              ...Array.from(files).map((file) => ({ file, basedir: cwd }))
-            );
+      <Box sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}>
+        {loading ? (
+          <Centered>
+            <CircularProgress />
+          </Centered>
+        ) : (
+          <FileGrid
+            files={visibleFiles}
+            view={view}
+            onOpen={handleOpen}
+            onRename={setRenameTarget}
+            onDelete={setDeleteTarget}
+            onDownload={(file) => downloadFile(file.key).catch(onError)}
+            onShare={handleShare}
+            emptyMessage={
+              <Centered>
+                <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />
+                <Typography variant="body2">
+                  {search ? "没有匹配的文件" : "这里还空空的，点右下角按钮上传文件"}
+                </Typography>
+              </Centered>
+            }
+          />
+        )}
+      </Box>
+
+      <Button
+        variant="contained"
+        startIcon={<NoteAddIcon />}
+        sx={{
+          position: "fixed",
+          bottom: 92,
+          right: 24,
+          zIndex: 999,
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(26,29,48,0.82)"
+              : "rgba(255,255,255,0.86)",
+          color: "primary.main",
+          border: "1px solid rgba(99,102,241,0.28)",
+          boxShadow: "0 16px 32px -22px rgba(18,22,45,0.6)",
+          backdropFilter: "blur(12px)",
+        }}
+        onClick={() => setShowTextPadDrawer(true)}
+      >
+        记事本
+      </Button>
+
+      <UploadFab onClick={() => setShowUploadDrawer(true)} />
+
+      {dragging && (
+        <Box
+          sx={{
+            position: "fixed",
+            inset: 14,
+            zIndex: 2000,
+            borderRadius: "26px",
+            border: "2px dashed rgba(99,102,241,0.75)",
+            backgroundColor: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(18,22,45,0.72)"
+                : "rgba(238,241,255,0.78)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.5,
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
           }}
         >
-          <FileGrid
-            files={filteredFiles}
-            onCwdChange={(newCwd: string) => setCwd(newCwd)}
-            multiSelected={multiSelected}
-            onMultiSelect={handleMultiSelect}
-            emptyMessage={<Centered>No files or folders</Centered>}
-          />
-        </DropZone>
-      )}
-
-      {multiSelected === null && (
-        <>
-          <UploadFab onClick={() => setShowUploadDrawer(true)} />
-          <Button
-            variant="contained"
-            startIcon={<NoteAddIcon />}
-            sx={{
-              position: "fixed",
-              bottom: 90,
-              right: 24,
-              zIndex: 999,
-            }}
-            onClick={() => setShowTextPadDrawer(true)}
-          >
-            Open TextPad
-          </Button>
-        </>
+          <CloudUploadIcon sx={{ fontSize: 56, color: "primary.main" }} />
+          <Typography sx={{ fontWeight: 700 }}>松手即上传到这里</Typography>
+          <Typography variant="body2" color="text.secondary">
+            当前目录：{cwd || "根目录"}
+          </Typography>
+        </Box>
       )}
 
       <UploadDrawer
@@ -226,6 +388,7 @@ function Main({
         setOpen={setShowUploadDrawer}
         cwd={cwd}
         onUpload={fetchFiles}
+        onCreateFolder={() => setCreateFolderOpen(true)}
       />
 
       <TextPadDrawer
@@ -235,44 +398,39 @@ function Main({
         onUpload={fetchFiles}
       />
 
-      <MultiSelectToolbar
-        multiSelected={multiSelected}
-        onClose={() => setMultiSelected(null)}
-        onDownload={() => {
-          if (multiSelected?.length !== 1) return;
-          const a = document.createElement("a");
-          a.href = `/webdav/${encodeKey(multiSelected[0])}`;
-          a.download = multiSelected[0].split("/").pop()!;
-          a.click();
-        }}
-        onRename={async () => {
-          if (multiSelected?.length !== 1) return;
-          const newName = window.prompt("Rename to:");
-          if (!newName) return;
-          await copyPaste(multiSelected[0], cwd + newName, true);
-          fetchFiles();
-        }}
-        onDelete={async () => {
-          if (!multiSelected?.length) return;
-          const filenames = multiSelected
-            .map((key) => key.replace(/\/$/, "").split("/").pop())
-            .join("\n");
-          const confirmMessage = "Delete the following file(s) permanently?";
-          if (!window.confirm(`${confirmMessage}\n${filenames}`)) return;
-          for (const key of multiSelected)
-            await fetch(`/webdav/${encodeKey(key)}`, { method: "DELETE" });
-          fetchFiles();
-        }}
-        onShare={() => {
-          if (multiSelected?.length !== 1) return;
-          const url = new URL(
-            `/webdav/${encodeKey(multiSelected[0])}`,
-            window.location.href
-          );
-          navigator.share({ url: url.toString() });
-        }}
+      <NameDialog
+        open={Boolean(renameTarget)}
+        title="重命名"
+        label="新名称"
+        defaultValue={renameTarget ? extractFilename(renameTarget.key) : ""}
+        confirmText="保存"
+        onClose={() => setRenameTarget(null)}
+        onSubmit={submitRename}
       />
-    </>
+
+      <NameDialog
+        open={createFolderOpen}
+        title="新建文件夹"
+        label="文件夹名称"
+        confirmText="创建"
+        onClose={() => setCreateFolderOpen(false)}
+        onSubmit={submitCreateFolder}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="确认删除"
+        danger
+        confirmText="永久删除"
+        description={
+          deleteTarget
+            ? `将永久删除：\n${extractFilename(deleteTarget.key)}\n\n删除后无法恢复。`
+            : undefined
+        }
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={submitDelete}
+      />
+    </Box>
   );
 }
 

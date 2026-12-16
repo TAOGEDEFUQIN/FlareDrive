@@ -231,20 +231,13 @@ export async function copyPaste(source: string, target: string, move = false) {
   });
 }
 
-export async function createFolder(cwd: string) {
-  try {
-    const folderName = window.prompt("Folder name");
-    if (!folderName) return;
-    if (folderName.includes("/")) {
-      window.alert("Invalid folder name");
-      return;
-    }
-    const folderKey = `${cwd}${folderName}`;
-    const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(folderKey)}`;
-    await fetch(uploadUrl, { method: "MKCOL" });
-  } catch (error) {
-    console.log(`Create folder failed`);
+export async function createFolder(cwd: string, folderName: string) {
+  if (!folderName || folderName.includes("/")) {
+    throw new Error("Invalid folder name");
   }
+  const folderKey = `${cwd}${folderName}`;
+  const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(folderKey)}`;
+  await fetch(uploadUrl, { method: "MKCOL" });
 }
 
 export async function processTransferTask({
