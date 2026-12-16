@@ -12,6 +12,7 @@ import {
   DeleteOutline as DeleteOutlineIcon,
   Download as DownloadIcon,
   DriveFileRenameOutline as RenameIcon,
+  DriveFileMoveOutlined as MoveIcon,
   FolderOpen as FolderOpenIcon,
   Share as ShareIcon,
 } from "@mui/icons-material";
@@ -199,6 +200,9 @@ function FileGrid({
   onDelete,
   onDownload,
   onShare,
+  onMoveInto,
+  onReorder,
+  onMoveTo,
   emptyMessage,
 }: {
   files: FileItem[];
@@ -208,10 +212,15 @@ function FileGrid({
   onDelete: (file: FileItem) => void;
   onDownload: (file: FileItem) => void;
   onShare: (file: FileItem) => void;
+  onMoveInto: (dragged: FileItem, folder: FileItem) => void;
+  onReorder: (dragged: FileItem, target: FileItem) => void;
+  onMoveTo: (file: FileItem) => void;
   emptyMessage?: React.ReactNode;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
 
   const closeMenu = () => {
     setMenuAnchor(null);
@@ -277,6 +286,64 @@ function FileGrid({
         {files.map((file) => {
           const preview = thumbUrl(file);
           const accent = accentOf(file);
+          const isOrigin = dragKey === file.key;
+          const isTarget = Boolean(dragKey) && overKey === file.key && !isOrigin;
+          const dropInto = isTarget && isDirectory(file);
+
+          const dragStateSx = {
+            ...(isOrigin ? { opacity: 0.42 } : null),
+            ...(dropInto
+              ? {
+                  borderStyle: "dashed",
+                  borderColor: "primary.main",
+                  backgroundColor: "rgba(99,102,241,0.14)",
+                  transform: "scale(1.02)",
+                  boxShadow: "0 0 0 3px rgba(99,102,241,0.18)",
+                }
+              : null),
+            ...(isTarget && !isDirectory(file)
+              ? { boxShadow: "inset 0 3px 0 0 #6366f1" }
+              : null),
+          };
+
+          const dragProps = {
+            draggable: true,
+            onDragStart: (e: React.DragEvent) => {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", file.key);
+              setDragKey(file.key);
+            },
+            onDragEnd: () => {
+              setDragKey(null);
+              setOverKey(null);
+            },
+            onDragOver: (e: React.DragEvent) => {
+              // 从系统拖进来的文件交给上传逻辑处理
+              if (e.dataTransfer.types.includes("Files")) return;
+              if (!dragKey || dragKey === file.key) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = "move";
+              if (overKey !== file.key) setOverKey(file.key);
+            },
+            onDragLeave: () => {
+              setOverKey((current) => (current === file.key ? null : current));
+            },
+            onDrop: (e: React.DragEvent) => {
+              if (e.dataTransfer.types.includes("Files")) return;
+              const key = dragKey || e.dataTransfer.getData("text/plain");
+              e.preventDefault();
+              e.stopPropagation();
+              setDragKey(null);
+              setOverKey(null);
+              if (!key || key === file.key) return;
+              const dragged = files.find((item) => item.key === key);
+              if (!dragged) return;
+              // 拖到文件夹上＝移动进去；拖到文件上＝调整先后顺序
+              if (isDirectory(file)) onMoveInto(dragged, file);
+              else onReorder(dragged, file);
+            },
+          };
 
           const quickSx = {
             position: "absolute",
@@ -294,16 +361,20 @@ function FileGrid({
                 key={file.key}
                 role="button"
                 tabIndex={0}
+                {...dragProps}
                 onClick={() => onOpen(file)}
                 onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
                 onContextMenu={(e) => openMenu(e, file)}
                 sx={{
                   ...commonSx,
+                  ...dragStateSx,
                   display: "flex",
                   alignItems: "center",
                   gap: "12px",
                   padding: "10px 14px",
                   borderRadius: "14px",
+                  cursor: "grab",
+                  "&:active": { cursor: "grabbing" },
                 }}
               >
                 <Box
@@ -384,11 +455,13 @@ function FileGrid({
               key={file.key}
               role="button"
               tabIndex={0}
+              {...dragProps}
               onClick={() => onOpen(file)}
               onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
               onContextMenu={(e) => openMenu(e, file)}
               sx={{
                 ...commonSx,
+                ...dragStateSx,
                 borderRadius: "18px",
                 padding: "14px",
                 minHeight: 132,
@@ -396,6 +469,8 @@ function FileGrid({
                 flexDirection: "column",
                 justifyContent: "space-between",
                 gap: "12px",
+                cursor: "grab",
+                "&:active": { cursor: "grabbing" },
               }}
             >
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>
@@ -486,6 +561,14 @@ function FileGrid({
             <FolderOpenIcon fontSize="small" /> 打开
           </MenuItem>
         )}
+        <MenuItem
+          onClick={() => {
+            if (menuFile) onMoveTo(menuFile);
+            closeMenu();
+          }}
+        >
+          <MoveIcon fontSize="small" /> 移动到…
+        </MenuItem>
         <MenuItem
           onClick={() => {
             if (menuFile) onRename(menuFile);

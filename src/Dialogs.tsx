@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  Box,
   Button,
   CircularProgress,
   Dialog,
@@ -8,9 +9,17 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
   TextField,
   Typography,
 } from "@mui/material";
+import {
+  Folder as FolderIcon,
+  Home as HomeIcon,
+} from "@mui/icons-material";
 
 export function NameDialog({
   open,
@@ -89,6 +98,101 @@ export function NameDialog({
           }
         >
           {busy ? "处理中…" : confirmText}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+export interface FolderOption {
+  key: string;
+  label: string;
+  depth: number;
+}
+
+export function MoveFolderDialog({
+  open,
+  itemName,
+  folders,
+  currentDir,
+  loading = false,
+  busy = false,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  itemName?: string;
+  folders: FolderOption[];
+  currentDir: string;
+  loading?: boolean;
+  busy?: boolean;
+  onClose: () => void;
+  onPick: (dirKey: string) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setSelected(null);
+  }, [open]);
+
+  const disabled = selected === null || selected === currentDir || busy;
+
+  return (
+    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontWeight: 700 }}>移动到…</DialogTitle>
+      <DialogContent sx={{ paddingTop: "4px !important" }}>
+        {itemName && (
+          <Typography variant="body2" color="text.secondary" sx={{ marginBottom: 1 }}>
+            将「{itemName}」移动到：
+          </Typography>
+        )}
+        {loading ? (
+          <Box display="flex" justifyContent="center" paddingY={3}>
+            <CircularProgress size={22} />
+          </Box>
+        ) : (
+          <List dense sx={{ maxHeight: 320, overflowY: "auto" }}>
+            <ListItemButton
+              selected={selected === ""}
+              onClick={() => setSelected("")}
+              sx={{ borderRadius: 1 }}
+            >
+              <ListItemIcon sx={{ minWidth: 32 }}>
+                <HomeIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText primary="根目录" />
+            </ListItemButton>
+            {folders.map((folder) => (
+              <ListItemButton
+                key={folder.key}
+                selected={selected === folder.key}
+                disabled={folder.key === currentDir}
+                onClick={() => setSelected(folder.key)}
+                sx={{ borderRadius: 1, paddingLeft: `${16 + folder.depth * 16}px` }}
+              >
+                <ListItemIcon sx={{ minWidth: 32 }}>
+                  <FolderIcon fontSize="small" sx={{ color: "warning.main" }} />
+                </ListItemIcon>
+                <ListItemText
+                  primary={folder.label}
+                  secondary={folder.key === currentDir ? "当前所在位置" : undefined}
+                />
+              </ListItemButton>
+            ))}
+          </List>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ padding: "8px 20px 16px" }}>
+        <Button onClick={onClose} color="inherit" disabled={busy}>
+          取消
+        </Button>
+        <Button
+          variant="contained"
+          disabled={disabled}
+          onClick={() => selected !== null && onPick(selected)}
+          startIcon={busy ? <CircularProgress size={15} color="inherit" /> : undefined}
+        >
+          {busy ? "移动中…" : "移动到这里"}
         </Button>
       </DialogActions>
     </Dialog>

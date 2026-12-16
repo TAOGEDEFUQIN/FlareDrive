@@ -26,9 +26,17 @@ import {
 } from "@mui/icons-material";
 
 export type ViewMode = "grid" | "list";
-export type SortKey = "name-asc" | "name-desc" | "time-desc" | "time-asc" | "size-desc" | "size-asc";
+export type SortKey =
+  | "custom"
+  | "name-asc"
+  | "name-desc"
+  | "time-desc"
+  | "time-asc"
+  | "size-desc"
+  | "size-asc";
 
 export const SORT_LABELS: Record<SortKey, string> = {
+  custom: "自定义顺序（拖动调整）",
   "name-asc": "名称 A→Z",
   "name-desc": "名称 Z→A",
   "time-desc": "最新优先",

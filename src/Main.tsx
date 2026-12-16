@@ -22,9 +22,10 @@ import FileGrid, {
 } from "./FileGrid";
 import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
-import { NameDialog, ConfirmDialog } from "./Dialogs";
+import { NameDialog, ConfirmDialog, MoveFolderDialog, FolderOption } from "./Dialogs";
 import { downloadFile, openFile } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
+import { rankMap, readOrder, writeOrder } from "./app/order";
 import {
   useDownloadEnqueue,
   useTransferQueue,
@@ -53,31 +54,59 @@ function Centered({ children }: { children: React.ReactNode }) {
 function PathBreadcrumb({
   path,
   onCwdChange,
+  onDropFile,
 }: {
   path: string;
   onCwdChange: (newCwd: string) => void;
+  onDropFile: (dir: string, key: string) => void;
 }) {
   const parts = path.replace(/\/$/, "").split("/");
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  const chipSx = {
-    fontSize: 13,
-    color: "text.secondary",
-    backgroundColor: (theme: any) =>
-      theme.palette.mode === "dark"
-        ? "rgba(26,29,48,0.7)"
-        : "rgba(255,255,255,0.78)",
-    border: "1px solid",
-    borderColor: (theme: any) =>
-      theme.palette.mode === "dark"
-        ? "rgba(255,255,255,0.07)"
-        : "rgba(255,255,255,0.9)",
-    padding: "5px 12px",
-    borderRadius: 999,
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 0.5,
-    textDecoration: "none",
-  } as const;
+  const chipSx = (index: number) =>
+    ({
+      fontSize: 13,
+      color: "text.secondary",
+      backgroundColor: (theme: any) =>
+        overIndex === index
+          ? "rgba(99,102,241,0.18)"
+          : theme.palette.mode === "dark"
+          ? "rgba(26,29,48,0.7)"
+          : "rgba(255,255,255,0.78)",
+      border: "1px solid",
+      borderColor: (theme: any) =>
+        overIndex === index
+          ? "rgba(99,102,241,0.75)"
+          : theme.palette.mode === "dark"
+          ? "rgba(255,255,255,0.07)"
+          : "rgba(255,255,255,0.9)",
+      padding: "5px 12px",
+      borderRadius: 999,
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 0.5,
+      textDecoration: "none",
+    } as const);
+
+  const dropProps = (dir: string, index: number) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (overIndex !== index) setOverIndex(index);
+    },
+    onDragLeave: () => {
+      setOverIndex((current) => (current === index ? null : current));
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOverIndex(null);
+      const key = e.dataTransfer.getData("text/plain");
+      if (key) onDropFile(dir, key);
+    },
+  });
 
   return (
     <Breadcrumbs
@@ -85,15 +114,16 @@ function PathBreadcrumb({
       sx={{ padding: "2px 4px", marginBottom: "14px", fontSize: 13 }}
     >
       <Box
+        {...dropProps("", -1)}
         onClick={() => onCwdChange("")}
-        sx={{ ...chipSx, cursor: "pointer" }}
+        sx={{ ...chipSx(-1), cursor: "pointer" }}
       >
         <HomeIcon sx={{ fontSize: 16, color: "primary.main" }} />
         根目录
       </Box>
       {parts.map((part, index) =>
         index === parts.length - 1 ? (
-          <Box key={index} sx={{ ...chipSx, color: "text.primary" }}>
+          <Box key={index} {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)} sx={{ ...chipSx(index), color: "text.primary" }}>
             {part}
           </Box>
         ) : (
@@ -101,7 +131,8 @@ function PathBreadcrumb({
             key={index}
             component="button"
             underline="none"
-            sx={{ ...chipSx, cursor: "pointer" }}
+            {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
+            sx={{ ...chipSx(index), cursor: "pointer" }}
             onClick={() => {
               onCwdChange(parts.slice(0, index + 1).join("/") + "/");
             }}
@@ -118,11 +149,13 @@ function Main({
   search,
   view,
   sort,
+  onSortChange,
   onError,
 }: {
   search: string;
   view: ViewMode;
   sort: SortKey;
+  onSortChange: (sort: SortKey) => void;
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
@@ -132,6 +165,7 @@ function Main({
   const [showTextPadDrawer, setShowTextPadDrawer] = useState(false);
   const [lastUploadKey, setLastUploadKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [order, setOrder] = useState<string[]>(() => readOrder(""));
 
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileItem | null>(null);
@@ -139,6 +173,12 @@ function Main({
   const [renameBusy, setRenameBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [createFolderBusy, setCreateFolderBusy] = useState(false);
+
+  const [moveTarget, setMoveTarget] = useState<FileItem | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [movingName, setMovingName] = useState<string | null>(null);
+  const [folderOptions, setFolderOptions] = useState<FolderOption[]>([]);
+  const [folderLoading, setFolderLoading] = useState(false);
 
   const dragDepth = useRef(0);
   const transferQueue = useTransferQueue();
@@ -153,6 +193,11 @@ function Main({
   }, [cwd, onError]);
 
   useEffect(() => setLoading(true), [cwd]);
+
+  // 每个目录一份自定义顺序
+  useEffect(() => {
+    setOrder(readOrder(cwd));
+  }, [cwd]);
 
   useEffect(() => {
     fetchFiles();
@@ -183,29 +228,40 @@ function Main({
         )
       : files;
 
+    const byName = (a: FileItem, b: FileItem) =>
+      a.key.localeCompare(b.key, "zh-CN");
+    const byNewest = (a: FileItem, b: FileItem) =>
+      new Date(b.uploaded).getTime() - new Date(a.uploaded).getTime();
+    const rank = sort === "custom" ? rankMap(order) : null;
+
     const sorted = [...filtered].sort((a, b) => {
+      // 自定义顺序：完全按用户拖动排列的位置，文件夹不再强制置顶
+      if (rank) {
+        const ra = rank.get(a.key);
+        const rb = rank.get(b.key);
+        if (ra !== undefined && rb !== undefined) return ra - rb;
+        if (ra !== undefined) return -1;
+        if (rb !== undefined) return 1;
+        return byNewest(a, b);
+      }
       if (isDirectory(a) !== isDirectory(b)) return isDirectory(a) ? -1 : 1;
       switch (sort) {
         case "name-asc":
-          return a.key.localeCompare(b.key, "zh-CN");
+          return byName(a, b);
         case "name-desc":
-          return b.key.localeCompare(a.key, "zh-CN");
+          return byName(b, a);
         case "time-asc":
-          return (
-            new Date(a.uploaded).getTime() - new Date(b.uploaded).getTime()
-          );
+          return -byNewest(a, b);
         case "size-asc":
           return a.size - b.size;
         case "size-desc":
           return b.size - a.size;
         default:
-          return (
-            new Date(b.uploaded).getTime() - new Date(a.uploaded).getTime()
-          );
+          return byNewest(a, b);
       }
     });
     return sorted;
-  }, [files, search, sort]);
+  }, [files, order, search, sort]);
 
   const handleDownload = useCallback(
     async (file: FileItem) => {
@@ -327,6 +383,87 @@ function Main({
     }
   };
 
+  // 拖动排序：把 dragged 放到 target 之前
+  const handleReorder = (dragged: FileItem, target: FileItem) => {
+    const keys = visibleFiles.map((file) => file.key);
+    if (!keys.includes(dragged.key) || !keys.includes(target.key)) return;
+    const next = keys.filter((key) => key !== dragged.key);
+    next.splice(next.indexOf(target.key), 0, dragged.key);
+    setOrder(next);
+    writeOrder(cwd, next);
+    onSortChange("custom");
+  };
+
+  // 移动：拖到文件夹上、拖到面包屑、或用「移动到…」对话框
+  const runMove = async (file: FileItem, targetDir: string) => {
+    const dir =
+      targetDir && !targetDir.endsWith("/") ? `${targetDir}/` : targetDir;
+    const name = extractFilename(file.key);
+    const isDir = isDirectory(file);
+    const sourceDir = file.key.slice(0, file.key.lastIndexOf("/") + 1);
+
+    if (isDir && dir.startsWith(file.key)) {
+      onError(new Error("不能把文件夹移动到它自己或它的子文件夹里"));
+      return;
+    }
+    if (dir === sourceDir) {
+      setMoveTarget(null);
+      return;
+    }
+
+    setMoveBusy(true);
+    setMovingName(name);
+    try {
+      await copyPaste(file.key, `${dir}${name}${isDir ? "/" : ""}`, true);
+      setMoveTarget(null);
+      fetchFiles();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setMoveBusy(false);
+      setMovingName(null);
+    }
+  };
+
+  const handleMoveInto = (dragged: FileItem, folder: FileItem) => {
+    runMove(dragged, folder.key);
+  };
+
+  const handleDropOnBreadcrumb = (dir: string, key: string) => {
+    const file = files.find((item) => item.key === key);
+    if (file) runMove(file, dir);
+  };
+
+  // 打开「移动到…」时列出所有文件夹（最多 3 层、120 个）
+  const openMoveDialog = async (file: FileItem) => {
+    setMoveTarget(file);
+    setFolderOptions([]);
+    setFolderLoading(true);
+    const acc: FolderOption[] = [];
+    const walk = async (dir: string, depth: number): Promise<void> => {
+      if (acc.length >= 120) return;
+      let items: FileItem[] = [];
+      try {
+        items = await fetchPath(dir);
+      } catch {
+        return;
+      }
+      for (const item of items) {
+        if (!isDirectory(item)) continue;
+        const key = item.key.endsWith("/") ? item.key : `${item.key}/`;
+        acc.push({ key, label: extractFilename(item.key), depth });
+        if (acc.length >= 120) return;
+        if (depth < 2) await walk(key, depth + 1);
+      }
+    };
+    try {
+      await walk("", 0);
+    } finally {
+      setFolderOptions([...acc]);
+      setFolderLoading(false);
+    }
+  };
+
   return (
     <Box
       sx={{ flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
@@ -361,9 +498,24 @@ function Main({
         );
       }}
     >
-      {cwd && <PathBreadcrumb path={cwd} onCwdChange={setCwd} />}
+      {cwd && (
+        <PathBreadcrumb
+          path={cwd}
+          onCwdChange={setCwd}
+          onDropFile={handleDropOnBreadcrumb}
+        />
+      )}
 
       <Box sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}>
+        {sort === "custom" && !loading && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block", margin: "0 6px 10px" }}
+          >
+            拖动卡片可调整顺序；把文件或文件夹拖到另一个文件夹上即可移入，拖到上方路径可移回上层。
+          </Typography>
+        )}
         {loading ? (
           <Centered>
             <CircularProgress />
@@ -379,6 +531,9 @@ function Main({
               handleDownload(file);
             }}
             onShare={handleShare}
+            onMoveInto={handleMoveInto}
+            onReorder={handleReorder}
+            onMoveTo={openMoveDialog}
             emptyMessage={
               <Centered>
                 <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />
@@ -494,6 +649,55 @@ function Main({
         onClose={() => setDeleteTarget(null)}
         onConfirm={submitDelete}
       />
+
+      <MoveFolderDialog
+        open={Boolean(moveTarget)}
+        itemName={moveTarget ? extractFilename(moveTarget.key) : undefined}
+        folders={folderOptions}
+        currentDir={cwd}
+        loading={folderLoading}
+        busy={moveBusy}
+        onClose={() => setMoveTarget(null)}
+        onPick={(dir) => {
+          if (moveTarget) runMove(moveTarget, dir);
+        }}
+      />
+
+      {movingName && (
+        <Box
+          sx={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 2100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(12,15,28,0.38)",
+            backdropFilter: "blur(2px)",
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 1.5,
+              padding: "22px 30px",
+              borderRadius: "18px",
+              backgroundColor: "background.paper",
+              boxShadow: "0 30px 60px -30px rgba(12,15,28,0.65)",
+            }}
+          >
+            <CircularProgress size={26} />
+            <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
+              正在移动「{movingName}」
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              文件较大时服务端需要复制，约需 1 分钟，请不要关闭页面
+            </Typography>
+          </Box>
+        </Box>
+      )}
     </Box>
   );
 }

@@ -122,7 +122,20 @@ function App() {
                 window.dispatchEvent(new Event("flaredrive:create-folder"))
               }
             />
-            <Main search={search} view={view} sort={sort} onError={setError} />
+            <Main
+              search={search}
+              view={view}
+              sort={sort}
+              onSortChange={(next) => {
+                setSort(next);
+                try {
+                  localStorage.setItem("flaredrive.sort", next);
+                } catch {
+                  /* ignore */
+                }
+              }}
+              onError={setError}
+            />
           </Stack>
           <Snackbar
             autoHideDuration={5000}
