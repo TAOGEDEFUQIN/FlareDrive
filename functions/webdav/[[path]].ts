@@ -1,4 +1,4 @@
-import { notFound, parseBucketPath } from "./utils";
+import { notFound, parseBucketPath, verifyToken } from "./utils";
 import { handleRequestCopy } from "./copy";
 import { handleRequestDelete } from "./delete";
 import { handleRequestGet } from "./get";
@@ -47,6 +47,9 @@ export const onRequest: PagesFunction<{
   const request: Request = context.request;
   if (request.method === "OPTIONS") return handleRequestOptions();
 
+  const [bucket, path] = parseBucketPath(context);
+  if (!bucket) return notFound();
+
   const skipAuth =
     env.WEBDAV_PUBLIC_READ === "1" &&
     ["GET", "HEAD", "PROPFIND"].includes(request.method);
@@ -57,6 +60,19 @@ export const onRequest: PagesFunction<{
 
     const auth = request.headers.get("Authorization");
     if (!auth) {
+      // 没有 Basic 认证时，允许带有效下载令牌的 GET / HEAD（用于浏览器原生下载与预览）
+      const allowToken =
+        ["GET", "HEAD"].includes(request.method) &&
+        (await verifyToken(
+          env.WEBDAV_PASSWORD,
+          path,
+          new URL(request.url).searchParams
+        ));
+      if (allowToken) {
+        const method: string = (context.request as Request).method;
+        const handler = HANDLERS[method] ?? handleMethodNotAllowed;
+        return handler({ bucket, path, request: context.request });
+      }
       return new Response("Unauthorized", {
         status: 401,
         headers: { "WWW-Authenticate": `Basic realm="WebDAV"` },
@@ -68,9 +84,6 @@ export const onRequest: PagesFunction<{
     if (auth !== expectedAuth)
       return new Response("Unauthorized", { status: 401 });
   }
-
-  const [bucket, path] = parseBucketPath(context);
-  if (!bucket) return notFound();
 
   const method: string = (context.request as Request).method;
   const handler = HANDLERS[method] ?? handleMethodNotAllowed;
