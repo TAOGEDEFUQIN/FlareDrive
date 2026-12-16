@@ -225,10 +225,19 @@ export async function copyPaste(source: string, target: string, move = false) {
     `${WEBDAV_ENDPOINT}${encodeKey(target)}`,
     window.location.href
   );
-  await fetch(uploadUrl, {
+  const response = await fetch(uploadUrl, {
     method: move ? "MOVE" : "COPY",
     headers: { Destination: destinationUrl.href },
   });
+  if (!response.ok) {
+    throw new Error(
+      `${move ? "重命名" : "复制"}失败：HTTP ${response.status}${
+        response.status === 502 || response.status === 504
+          ? "（文件较大时服务端复制较慢，请重试）"
+          : ""
+      }`
+    );
+  }
 }
 
 export async function createFolder(cwd: string, folderName: string) {

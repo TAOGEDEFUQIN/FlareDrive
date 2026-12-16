@@ -132,6 +132,9 @@ function Main({
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileItem | null>(null);
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [createFolderBusy, setCreateFolderBusy] = useState(false);
 
   const dragDepth = useRef(0);
   const transferQueue = useTransferQueue();
@@ -223,32 +226,39 @@ function Main({
   }, []);
 
   const submitRename = async (newName: string) => {
-    if (!renameTarget) return;
+    if (!renameTarget || renameBusy) return;
     const isDir = isDirectory(renameTarget);
     const target = `${cwd}${newName}${isDir ? "/" : ""}`;
     if (target === renameTarget.key) {
       setRenameTarget(null);
       return;
     }
+    setRenameBusy(true);
     try {
       await copyPaste(renameTarget.key, target, true);
       setRenameTarget(null);
       fetchFiles();
     } catch (error) {
       onError(error as Error);
+    } finally {
+      setRenameBusy(false);
     }
   };
 
   const submitDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
     try {
-      await fetch(`/webdav/${encodeKey(deleteTarget.key)}`, {
+      const response = await fetch(`/webdav/${encodeKey(deleteTarget.key)}`, {
         method: "DELETE",
       });
+      if (!response.ok) throw new Error(`删除失败：HTTP ${response.status}`);
       setDeleteTarget(null);
       fetchFiles();
     } catch (error) {
       onError(error as Error);
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -257,14 +267,18 @@ function Main({
       onError(new Error("文件夹名称不能包含 /"));
       return;
     }
+    setCreateFolderBusy(true);
     try {
-      await fetch(`/webdav/${encodeKey(`${cwd}${name}`)}`, {
+      const response = await fetch(`/webdav/${encodeKey(`${cwd}${name}`)}`, {
         method: "MKCOL",
       });
+      if (!response.ok) throw new Error(`新建文件夹失败：HTTP ${response.status}`);
       setCreateFolderOpen(false);
       fetchFiles();
     } catch (error) {
       onError(error as Error);
+    } finally {
+      setCreateFolderBusy(false);
     }
   };
 
@@ -404,6 +418,7 @@ function Main({
         label="新名称"
         defaultValue={renameTarget ? extractFilename(renameTarget.key) : ""}
         confirmText="保存"
+        busy={renameBusy}
         onClose={() => setRenameTarget(null)}
         onSubmit={submitRename}
       />
@@ -413,6 +428,7 @@ function Main({
         title="新建文件夹"
         label="文件夹名称"
         confirmText="创建"
+        busy={createFolderBusy}
         onClose={() => setCreateFolderOpen(false)}
         onSubmit={submitCreateFolder}
       />
@@ -422,6 +438,7 @@ function Main({
         title="确认删除"
         danger
         confirmText="永久删除"
+        busy={deleteBusy}
         description={
           deleteTarget
             ? `将永久删除：\n${extractFilename(deleteTarget.key)}\n\n删除后无法恢复。`
@@ -435,3 +452,4 @@ function Main({
 }
 
 export default Main;
+

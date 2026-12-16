@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   TextField,
+  Typography,
 } from "@mui/material";
 
 export function NameDialog({
@@ -16,6 +18,7 @@ export function NameDialog({
   label = "名称",
   defaultValue = "",
   confirmText = "确定",
+  busy = false,
   onClose,
   onSubmit,
 }: {
@@ -24,6 +27,7 @@ export function NameDialog({
   label?: string;
   defaultValue?: string;
   confirmText?: string;
+  busy?: boolean;
   onClose: () => void;
   onSubmit: (value: string) => void;
 }) {
@@ -34,13 +38,19 @@ export function NameDialog({
   }, [open, defaultValue]);
 
   const submit = () => {
+    if (busy) return;
     const trimmed = value.trim();
     if (!trimmed) return;
     onSubmit(trimmed);
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={busy ? undefined : onClose}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       <DialogContent>
         <TextField
@@ -49,19 +59,36 @@ export function NameDialog({
           size="small"
           label={label}
           value={value}
+          disabled={busy}
           sx={{ marginTop: 1 }}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
         />
+        {busy && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block", marginTop: 1.5 }}
+          >
+            正在提交到服务器，文件较大时可能需要 1 分钟左右，请不要关闭页面。
+          </Typography>
+        )}
       </DialogContent>
       <DialogActions sx={{ padding: "8px 20px 16px" }}>
-        <Button onClick={onClose} color="inherit">
+        <Button onClick={onClose} color="inherit" disabled={busy}>
           取消
         </Button>
-        <Button variant="contained" onClick={submit} disabled={!value.trim()}>
-          {confirmText}
+        <Button
+          variant="contained"
+          onClick={submit}
+          disabled={!value.trim() || busy}
+          startIcon={
+            busy ? <CircularProgress size={15} color="inherit" /> : undefined
+          }
+        >
+          {busy ? "处理中…" : confirmText}
         </Button>
       </DialogActions>
     </Dialog>
@@ -74,6 +101,7 @@ export function ConfirmDialog({
   description,
   confirmText = "确定",
   danger = false,
+  busy = false,
   onClose,
   onConfirm,
 }: {
@@ -82,11 +110,17 @@ export function ConfirmDialog({
   description?: ReactNode;
   confirmText?: string;
   danger?: boolean;
+  busy?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={busy ? undefined : onClose}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       {description && (
         <DialogContent>
@@ -99,15 +133,19 @@ export function ConfirmDialog({
         </DialogContent>
       )}
       <DialogActions sx={{ padding: "8px 20px 16px" }}>
-        <Button onClick={onClose} color="inherit">
+        <Button onClick={onClose} color="inherit" disabled={busy}>
           取消
         </Button>
         <Button
           variant="contained"
           color={danger ? "error" : "primary"}
           onClick={onConfirm}
+          disabled={busy}
+          startIcon={
+            busy ? <CircularProgress size={15} color="inherit" /> : undefined
+          }
         >
-          {confirmText}
+          {busy ? "处理中…" : confirmText}
         </Button>
       </DialogActions>
     </Dialog>
