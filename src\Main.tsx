@@ -43,6 +43,7 @@ import TrashView from "./TrashView";
 import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
 import FileDetailDialog from "./FileDetailDialog";
+import PhotosView, { isImageFile } from "./PhotosView";
 import { downloadFile, openFile, signedShareUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
@@ -284,6 +285,10 @@ function Main({
   const [scopeAll, setScopeAll] = useState(false);
   const [allResults, setAllResults] = useState<LibraryEntry[]>([]);
   const [allLoading, setAllLoading] = useState(false);
+
+  // 相册：把全盘的图片递归收一遍
+  const [photoFiles, setPhotoFiles] = useState<FileItem[]>([]);
+  const [photosLoading, setPhotosLoading] = useState(false);
 
   const dragDepth = useRef(0);
   const recordedUploads = useRef<Set<string>>(new Set());
@@ -740,6 +745,47 @@ function Main({
   useEffect(() => {
     if (!search.trim()) setScopeAll(false);
   }, [search]);
+
+  // 相册：进分区时递归收一遍图片，上限 400 张，够排一屏一屏的了
+  useEffect(() => {
+    if (section !== "photos") return;
+    let alive = true;
+    setPhotosLoading(true);
+    (async () => {
+      const acc: FileItem[] = [];
+      const walk = async (dir: string, depth: number): Promise<void> => {
+        if (!alive || acc.length >= 400 || depth > 5) return;
+        let items: FileItem[] = [];
+        try {
+          items = await fetchPath(dir);
+        } catch {
+          return;
+        }
+        for (const item of items) {
+          if (!alive || acc.length >= 400) return;
+          if (!isDirectory(item) && isImageFile(item)) acc.push(item);
+        }
+        for (const item of items) {
+          if (!alive || acc.length >= 400 || depth >= 5) return;
+          if (isDirectory(item)) {
+            const next = item.key.endsWith("/") ? item.key : `${item.key}/`;
+            await walk(next, depth + 1);
+          }
+        }
+      };
+      try {
+        await walk("", 0);
+      } catch {
+        /* 读不到的目录跳过 */
+      }
+      if (!alive) return;
+      setPhotoFiles(acc);
+      setPhotosLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [section, files]);
 
   // 桌面端键盘：Esc 退出多选、Ctrl/⌘+A 全选、Backspace 回上一级
   useEffect(() => {
@@ -1355,6 +1401,15 @@ function Main({
             emptyTitle="还没有最近打开的文件"
             emptyHint="看过的图片、视频和文档会自动出现在这里，方便接着看。"
             groupByDay
+          />
+        )}
+
+        {section === "photos" && (
+          <PhotosView
+            files={photoFiles}
+            loading={photosLoading}
+            onOpen={openLibraryItem}
+            onUpload={() => setShowUploadDrawer(true)}
           />
         )}
 

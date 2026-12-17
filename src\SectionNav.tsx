@@ -2,17 +2,25 @@ import type { ReactElement } from "react";
 import { Box } from "@mui/material";
 import {
   AccessTime as RecentIcon,
+  PhotoLibraryOutlined as PhotosIcon,
   PieChartOutline as StorageIcon,
   DeleteOutline as TrashIcon,
   FolderOutlined as FilesIcon,
   StarBorder as StarIcon,
 } from "@mui/icons-material";
 
-export type Section = "files" | "recent" | "stars" | "trash" | "storage";
+export type Section =
+  | "files"
+  | "recent"
+  | "photos"
+  | "stars"
+  | "trash"
+  | "storage";
 
 const ITEMS: { key: Section; label: string; icon: ReactElement }[] = [
   { key: "files", label: "文件", icon: <FilesIcon sx={{ fontSize: 17 }} /> },
   { key: "recent", label: "最近", icon: <RecentIcon sx={{ fontSize: 17 }} /> },
+  { key: "photos", label: "相册", icon: <PhotosIcon sx={{ fontSize: 17 }} /> },
   { key: "stars", label: "收藏", icon: <StarIcon sx={{ fontSize: 17 }} /> },
   { key: "trash", label: "回收站", icon: <TrashIcon sx={{ fontSize: 17 }} /> },
   { key: "storage", label: "存储", icon: <StorageIcon sx={{ fontSize: 17 }} /> },

@@ -1,0 +1,576 @@
+import { ThemeProvider } from "@mui/material/styles";
+import { CssBaseline, GlobalStyles, Snackbar, Stack } from "@mui/material";
+import React, { useEffect, useMemo, useState } from "react";
+
+import Header, { SortKey, ViewMode } from "./Header";
+import LoginDialog from "./LoginDialog";
+import Main from "./Main";
+import ProgressDialog from "./ProgressDialog";
+import TransferStrip, { summarize } from "./TransferStrip";
+import Backdrop from "./Backdrop";
+import GreetingBar from "./GreetingBar";
+import MediaViewer from "./MediaViewer";
+import { NameDialog } from "./Dialogs";
+import CleanupDialog from "./CleanupDialog";
+import {
+  TransferQueueProvider,
+  useTransferQueue,
+} from "./app/transferQueue";
+import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
+import {
+  DayBucket,
+  bucketOf,
+  prefersDark,
+  readNickname,
+  writeNickname,
+} from "./app/persona";
+import { WeatherInfo, fetchWeather, sunOf } from "./app/weather";
+import { loadRemoteNickname, saveRemoteNickname } from "./app/profile";
+import { buildTheme, pageBackground, Scene, ThemeMode } from "./theme";
+
+function readStored<T extends string>(key: string, fallback: T): T {
+  try {
+    return (localStorage.getItem(key) as T) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function Workspace({
+  mode,
+  onToggleMode,
+  view,
+  setView,
+  sort,
+  setSort,
+  search,
+  setSearch,
+  onLogout,
+  onError,
+  nickname,
+  onRenameNickname,
+  weather,
+  bucket,
+}: {
+  mode: ThemeMode;
+  onToggleMode: () => void;
+  view: ViewMode;
+  setView: (next: ViewMode) => void;
+  sort: SortKey;
+  setSort: (next: SortKey) => void;
+  search: string;
+  setSearch: (value: string) => void;
+  onLogout: () => void;
+  onError: (error: Error) => void;
+  nickname: string;
+  onRenameNickname: () => void;
+  weather: WeatherInfo | null;
+  bucket: DayBucket;
+}) {
+  const [showProgressDialog, setShowProgressDialog] = useState(false);
+  const [showCleanup, setShowCleanup] = useState(false);
+  const tasks = useTransferQueue();
+  const { count, percent, active } = summarize(tasks);
+  const transferType =
+    active.find((task) => task.status === "in-progress")?.type ??
+    active[0]?.type ??
+    "upload";
+
+  // 大文件并行下载开始时自动弹出传输面板
+  useEffect(() => {
+    const onShowProgress = () => setShowProgressDialog(true);
+    window.addEventListener("flaredrive:show-progress", onShowProgress);
+    return () =>
+      window.removeEventListener("flaredrive:show-progress", onShowProgress);
+  }, []);
+
+  return (
+    <Stack
+      sx={{
+        position: "relative",
+        zIndex: 1,
+        height: "100%",
+        width: "100%",
+        maxWidth: 1280,
+        margin: "0 auto",
+        padding: "0 18px 18px",
+        boxSizing: "border-box",
+      }}
+    >
+      <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
+      <Header
+        search={search}
+        onSearchChange={setSearch}
+        view={view}
+        onViewChange={setView}
+        sort={sort}
+        onSortChange={setSort}
+        mode={mode}
+        onToggleMode={onToggleMode}
+        onShowProgress={() => setShowProgressDialog(true)}
+        onLogout={onLogout}
+        onCreateFolder={() =>
+          window.dispatchEvent(new Event("flaredrive:create-folder"))
+        }
+        transferCount={count}
+        transferPercent={percent}
+        transferType={transferType}
+        nickname={nickname}
+        onRenameNickname={onRenameNickname}
+        onCleanup={() => setShowCleanup(true)}
+      />
+      <TransferStrip onOpen={() => setShowProgressDialog(true)} />
+      <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
+      <ProgressDialog
+        open={showProgressDialog}
+        onClose={() => setShowProgressDialog(false)}
+      />
+      <CleanupDialog open={showCleanup} onClose={() => setShowCleanup(false)} />
+    </Stack>
+  );
+}
+
+function App() {
+  const [mode, setMode] = useState<ThemeMode>(() =>
+    readStored<ThemeMode>(
+      "flaredrive.theme",
+      prefersDark() ? "dark" : "light"
+    )
+  );
+  const [authed, setAuthed] = useState(() => Boolean(getCred()));
+  const [manualTheme, setManualTheme] = useState(
+    () => readStored<string>("flaredrive.theme.manual", "") === "1"
+  );
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<ViewMode>(() =>
+    readStored<ViewMode>("flaredrive.view", "grid")
+  );
+  const [sort, setSort] = useState<SortKey>(() =>
+    readStored<SortKey>("flaredrive.sort", "time-desc")
+  );
+  const [error, setError] = useState<Error | null>(null);
+
+  const [nickname, setNickname] = useState(() => readNickname());
+  const [weather, setWeather] = useState<WeatherInfo | null>(null);
+  const [bucket, setBucket] = useState<DayBucket>(() => bucketOf());
+  const [askName, setAskName] = useState(false);
+  const [nameBusy, setNameBusy] = useState(false);
+
+  const scene = useMemo<Scene>(
+    () => ({ bucket, weather: weather?.ok ? weather.kind : null }),
+    [bucket, weather]
+  );
+
+  const theme = useMemo(() => buildTheme(mode), [mode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("flaredrive.theme", mode);
+    } catch {
+      /* ignore */
+    }
+  }, [mode]);
+
+  // 用户没手动切过主题时，跟随时间自动切明暗（入夜转深色、天亮转浅色）
+  useEffect(() => {
+    if (manualTheme) return;
+    const now = new Date();
+    setMode(
+      prefersDark(now, { sun: sunOf(weather), timeZone: weather?.timeZone })
+        ? "dark"
+        : "light"
+    );
+  }, [bucket, manualTheme, weather]);
+
+  // 每 60 秒刷新一次时段，跨过整点/日出日落时背景与问候会跟着变
+  useEffect(() => {
+    const tick = () =>
+      setBucket(
+        bucketOf(new Date(), {
+          sun: sunOf(weather),
+          timeZone: weather?.timeZone,
+        })
+      );
+    tick();
+    const timer = window.setInterval(tick, 60000);
+    return () => window.clearInterval(timer);
+  }, [weather]);
+
+  // 天气：定位失败就按默认城市取，取不到就只用时间决定背景
+  useEffect(() => {
+    if (!authed) return;
+    let alive = true;
+    fetchWeather().then((info) => {
+      if (alive && info) setWeather(info);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authed]);
+
+  // 只有真正没有昵称时才问一次：本地没有就尝试从桶里的配置读回来
+  useEffect(() => {
+    if (!authed || readNickname()) return;
+    let alive = true;
+    loadRemoteNickname().then((remote) => {
+      if (!alive) return;
+      if (remote) {
+        writeNickname(remote);
+        setNickname(remote);
+      } else {
+        setAskName(true);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authed]);
+
+  useEffect(() => {
+    const onUnauthorized = () => setAuthed(false);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () =>
+      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+
+  // 首次进入时按「问候 → 工具栏 → 路径 → 文件」的顺序依次入场
+  useEffect(() => {
+    document.body.classList.add("fd-intro");
+    const timer = window.setTimeout(
+      () => document.body.classList.remove("fd-intro"),
+      2800
+    );
+    return () => {
+      window.clearTimeout(timer);
+      document.body.classList.remove("fd-intro");
+    };
+  }, []);
+
+  // 开始并行下载时自动弹出传输面板，方便看进度与速度
+  const handleLogout = () => {
+    // 退出前让各块依次撤出，再回到登录页
+    document.body.classList.add("fd-exiting");
+    window.setTimeout(() => {
+      document.body.classList.remove("fd-exiting");
+      clearCred();
+      setAuthed(false);
+    }, 520);
+  };
+
+  const saveNickname = (value: string) => {
+    const name = value.trim();
+    if (!name) return;
+    setNameBusy(true);
+    writeNickname(name);
+    saveRemoteNickname(name);
+    setNickname(name);
+    setAskName(false);
+    setNameBusy(false);
+  };
+
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <GlobalStyles
+        styles={[
+          pageBackground(mode, scene),
+          {
+            /* 全局不用小手光标：文件、文件夹、按钮、链接一律默认箭头 */
+            "*:not(input):not(textarea):not(select):not([contenteditable='true'])":
+              { cursor: "default !important" },
+            "input, textarea, [contenteditable='true']": { cursor: "text" },
+            "body.fd-pointer-drag *": { userSelect: "none" },
+            /* 卡片：从下方带一点倾斜与虚化翻起来，落定时带轻微回弹 */
+            "@keyframes fdRise": {
+              "0%": {
+                opacity: 0,
+                transform: "translateY(30px) scale(0.9) rotateX(10deg)",
+                filter: "blur(8px)",
+              },
+              "55%": { opacity: 1, filter: "blur(0px)" },
+              "78%": { transform: "translateY(-4px) scale(1.012) rotateX(0deg)" },
+              "100%": {
+                opacity: 1,
+                transform: "translateY(0) scale(1) rotateX(0deg)",
+                filter: "blur(0px)",
+              },
+            },
+            /* 卡片退场：向上抽走并收拢、虚化 */
+            "@keyframes fdCardOut": {
+              "0%": { opacity: 1, transform: "none", filter: "blur(0px)" },
+              "100%": {
+                opacity: 0,
+                transform: "translateY(-26px) scale(0.9)",
+                filter: "blur(6px)",
+              },
+            },
+            /* 整块元素（问候栏、工具栏、面包屑）入场 */
+            "@keyframes fdGreetIn": {
+              "0%": {
+                opacity: 0,
+                transform: "translate(-22px,-18px) scale(0.94) rotate(-1.2deg)",
+              },
+              "68%": { opacity: 1, transform: "translate(3px,2px) scale(1.01) rotate(0deg)" },
+              "100%": { opacity: 1, transform: "none" },
+            },
+            "@keyframes fdToolbarIn": {
+              "0%": {
+                opacity: 0,
+                transform: "translateY(-38px) scale(0.97)",
+                filter: "blur(10px)",
+              },
+              "70%": { opacity: 1, transform: "translateY(3px) scale(1.004)", filter: "blur(0px)" },
+              "100%": { opacity: 1, transform: "none", filter: "blur(0px)" },
+            },
+            /* 问候栏上扫过的一道微光：扫完淡出，不在卡面上留白条 */
+            "@keyframes fdShine": {
+              "0%": {
+                opacity: 0,
+                transform: "translateX(-160%)",
+              },
+              "18%": { opacity: 1 },
+              "78%": { opacity: 1 },
+              "100%": {
+                opacity: 0,
+                transform: "translateX(340%)",
+              },
+            },
+            "@keyframes fdAvatarPop": {
+              "0%": { opacity: 0, transform: "scale(0.3) rotate(-25deg)" },
+              "62%": { opacity: 1, transform: "scale(1.14) rotate(6deg)" },
+              "100%": { opacity: 1, transform: "scale(1) rotate(0deg)" },
+            },
+            "@keyframes fdLineIn": {
+              "0%": { opacity: 0, transform: "translateY(14px)", filter: "blur(4px)" },
+              "100%": { opacity: 1, transform: "translateY(0)", filter: "blur(0px)" },
+            },
+            /* 整页退出：各块依次抽走 */
+            "@keyframes fdPartOut": {
+              "0%": { opacity: 1, transform: "none" },
+              "100%": {
+                opacity: 0,
+                transform: "translateY(-30px) scale(0.97)",
+                filter: "blur(8px)",
+              },
+            },
+            /* 骨架屏流光 */
+            "@keyframes fdShimmer": {
+              "0%": { backgroundPosition: "180% 0" },
+              "100%": { backgroundPosition: "-60% 0" },
+            },
+            /* 存储占比条从左长出来 */
+            "@keyframes fdBarGrow": {
+              "0%": { transform: "scaleX(0)" },
+              "100%": { transform: "scaleX(1)" },
+            },
+            /* 相册缩略图从下方淡入，带一点点放大 */
+            "@keyframes fdPhotoIn": {
+              "0%": { opacity: 0, transform: "translateY(14px) scale(.96)" },
+              "100%": { opacity: 1, transform: "none" },
+            },
+            ".fd-greet": {
+              position: "relative",
+              overflow: "hidden",
+              "&::after": {
+                content: '""',
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: "45%",
+                background:
+                  "linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)",
+                pointerEvents: "none",
+                opacity: 0,
+                animation: "fdShine 1.9s cubic-bezier(.32,.7,.4,1) .75s both",
+              },
+            },
+            ".fd-grid-item": {
+              animation: "fdRise .92s cubic-bezier(.16,.9,.3,1) both",
+            },
+            ".fd-grid-item:nth-of-type(2)": { animationDelay: "75ms" },
+            ".fd-grid-item:nth-of-type(3)": { animationDelay: "150ms" },
+            ".fd-grid-item:nth-of-type(4)": { animationDelay: "225ms" },
+            ".fd-grid-item:nth-of-type(5)": { animationDelay: "300ms" },
+            ".fd-grid-item:nth-of-type(6)": { animationDelay: "375ms" },
+            ".fd-grid-item:nth-of-type(7)": { animationDelay: "450ms" },
+            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "525ms" },
+            /* 首次进入时，卡片排在问候栏、工具栏、面包屑之后依次浮现 */
+            ".fd-intro .fd-grid-item:nth-of-type(1)": { animationDelay: "760ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "840ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "920ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "1000ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "1080ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "1160ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "1240ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "1320ms" },
+            /* 切换目录时，旧列表依次向上抽走 */
+            ".fd-leave .fd-grid-item": {
+              animation: "fdCardOut .26s cubic-bezier(.45,0,.75,.3) both",
+              pointerEvents: "none",
+            },
+            ".fd-leave .fd-grid-item:nth-of-type(2)": { animationDelay: "18ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(3)": { animationDelay: "36ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(4)": { animationDelay: "54ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(5)": { animationDelay: "72ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(6)": { animationDelay: "90ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(n+7)": { animationDelay: "108ms" },
+            /* 退出登录时整页依次撤出 */
+            "body.fd-exiting [data-fd]": {
+              animation: "fdPartOut .36s cubic-bezier(.5,0,.75,.2) both !important",
+            },
+            'body.fd-exiting [data-fd="greet"]': { animationDelay: "0ms !important" },
+            'body.fd-exiting [data-fd="toolbar"]': { animationDelay: "60ms !important" },
+            'body.fd-exiting [data-fd="path"]': { animationDelay: "110ms !important" },
+            "body.fd-exiting .fd-grid-item": {
+              animation:
+                "fdCardOut .3s cubic-bezier(.5,0,.75,.2) both !important",
+              animationDelay: "150ms !important",
+            },
+            "@keyframes fdBreathe": {
+              "0%,100%": { transform: "scale(1)", boxShadow: "0 18px 36px -16px rgba(99,102,241,0.85)" },
+              "50%": { transform: "scale(1.035)", boxShadow: "0 22px 44px -14px rgba(139,92,246,0.9)" },
+            },
+            ".MuiFab-root": {
+              animation: "fdBreathe 5.5s ease-in-out infinite",
+            },
+            /* —— 背景动效：时段的天体与天气的流动 —— */
+            "@keyframes fdBgFloatA": {
+              "0%": { transform: "translate3d(0,0,0) scale(1)" },
+              "50%": { transform: "translate3d(6vw,4vh,0) scale(1.08)" },
+              "100%": { transform: "translate3d(0,0,0) scale(1)" },
+            },
+            "@keyframes fdBgFloatB": {
+              "0%": { transform: "translate3d(0,0,0) scale(1.05)" },
+              "50%": { transform: "translate3d(-5vw,-5vh,0) scale(0.95)" },
+              "100%": { transform: "translate3d(0,0,0) scale(1.05)" },
+            },
+            "@keyframes fdBgDrift": {
+              "0%": { transform: "translateX(-62vw)" },
+              "100%": { transform: "translateX(112vw)" },
+            },
+            "@keyframes fdBgRainA": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "-240px 760px" },
+            },
+            "@keyframes fdBgRainB": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "-320px 620px" },
+            },
+            "@keyframes fdBgSnow": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "24px 560px" },
+            },
+            "@keyframes fdBgFog": {
+              "0%": { transform: "translateX(-4%)" },
+              "100%": { transform: "translateX(4%)" },
+            },
+            "@keyframes fdBgTwinkle": {
+              "0%,100%": { opacity: 0.24 },
+              "50%": { opacity: 1 },
+            },
+            "@keyframes fdBgMoon": {
+              "0%,100%": { transform: "scale(1)", opacity: 0.92 },
+              "50%": { transform: "scale(1.05)", opacity: 1 },
+            },
+            "@keyframes fdBgSun": {
+              "0%,100%": { transform: "scale(1)", opacity: 0.82 },
+              "50%": { transform: "scale(1.1)", opacity: 1 },
+            },
+            "@keyframes fdBgSweep": {
+              "0%": { transform: "translateX(0) rotate(18deg)", opacity: 0 },
+              "16%": { opacity: 0.85 },
+              "72%": { opacity: 0.45 },
+              "100%": {
+                transform: "translateX(125vw) rotate(18deg)",
+                opacity: 0,
+              },
+            },
+            "@keyframes fdBgFlash": {
+              "0%,88%,100%": { opacity: 0 },
+              "89%": { opacity: 0.72 },
+              "90.5%": { opacity: 0 },
+              "92%": { opacity: 0.42 },
+              "93.5%": { opacity: 0 },
+            },
+            "@media (prefers-reduced-motion: reduce)": {
+              ".fd-grid-item, .MuiFab-root, .MuiFab-root *": {
+                animation: "none !important",
+              },
+              "[data-fd], [data-fd] *, .fd-greet::after": {
+                animation: "none !important",
+              },
+              '[data-fd="backdrop"] span': { animation: "none !important" },
+            },
+          },
+        ]}
+      />
+      <Backdrop bucket={bucket} weather={weather?.ok ? weather.kind : null} />
+      {!authed ? (
+        <LoginDialog onSuccess={() => window.location.reload()} />
+      ) : (
+        <TransferQueueProvider>
+          <Workspace
+            mode={mode}
+            onToggleMode={() => {
+              setManualTheme(true);
+              try {
+                localStorage.setItem("flaredrive.theme.manual", "1");
+              } catch {
+                /* ignore */
+              }
+              setMode((current) => (current === "dark" ? "light" : "dark"));
+            }}
+            nickname={nickname}
+            onRenameNickname={() => setAskName(true)}
+            view={view}
+            setView={(next) => {
+              setView(next);
+              try {
+                localStorage.setItem("flaredrive.view", next);
+              } catch {
+                /* ignore */
+              }
+            }}
+            sort={sort}
+            setSort={(next) => {
+              setSort(next);
+              try {
+                localStorage.setItem("flaredrive.sort", next);
+              } catch {
+                /* ignore */
+              }
+            }}
+            search={search}
+            setSearch={setSearch}
+            onLogout={handleLogout}
+            onError={setError}
+            weather={weather}
+            bucket={bucket}
+          />
+          <MediaViewer />
+          <NameDialog
+            open={askName}
+            title={nickname ? "修改昵称" : "给自己起个名字"}
+            label="昵称"
+            defaultValue={nickname}
+            confirmText="保存"
+            busy={nameBusy}
+            onClose={() => setAskName(false)}
+            onSubmit={saveNickname}
+          />
+          <Snackbar
+            autoHideDuration={5000}
+            open={Boolean(error)}
+            message={error?.message}
+            onClose={() => setError(null)}
+          />
+        </TransferQueueProvider>
+      )}
+    </ThemeProvider>
+  );
+}
+
+export default App;
+
+
