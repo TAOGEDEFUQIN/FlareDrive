@@ -223,11 +223,7 @@ function App() {
             "*:not(input):not(textarea):not(select):not([contenteditable='true'])":
               { cursor: "default !important" },
             "input, textarea, [contenteditable='true']": { cursor: "text" },
-            "body.fd-pointer-drag": { cursor: "grabbing" },
-            "body.fd-pointer-drag *": {
-              cursor: "grabbing !important",
-              userSelect: "none",
-            },
+            "body.fd-pointer-drag *": { userSelect: "none" },
             /* 卡片逐个浮现 */
             "@keyframes fdRise": {
               "0%": { opacity: 0, transform: "translateY(12px) scale(0.985)" },
