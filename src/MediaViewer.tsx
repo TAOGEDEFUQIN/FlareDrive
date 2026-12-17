@@ -11,6 +11,7 @@ import {
   Close as CloseIcon,
   Download as DownloadIcon,
   OpenInNew as OpenInNewIcon,
+  Share as ShareIcon,
 } from "@mui/icons-material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -52,6 +53,7 @@ export default function MediaViewer() {
   const [zoom, setZoom] = useState(1);
   const mediaRef = useRef<HTMLVideoElement | null>(null);
   const mediaRef2 = useRef<HTMLAudioElement | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const current = items && items.length ? items[index] : null;
   const kind = current?.kind ?? null;
@@ -214,6 +216,29 @@ export default function MediaViewer() {
             <OpenInNewIcon fontSize="small" />
           </IconButton>
         </Tooltip>
+        <Tooltip title="分享（7 天有效链接）">
+          <IconButton
+            size="small"
+            sx={{ color: "rgba(255,255,255,0.8)" }}
+            onClick={async () => {
+              try {
+                const path = await signedDownloadUrl(current.key, {
+                  ttlSeconds: 7 * 24 * 3600,
+                });
+                const link = new URL(path, window.location.href).toString();
+                if (navigator.share) {
+                  await navigator.share({ url: link }).catch(() => undefined);
+                } else {
+                  await navigator.clipboard?.writeText(link).catch(() => undefined);
+                }
+              } catch {
+                /* ignore */
+              }
+            }}
+          >
+            <ShareIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         <Tooltip title="下载">
           <IconButton
             size="small"
@@ -247,6 +272,22 @@ export default function MediaViewer() {
         }}
         onClick={(event) => {
           if (event.target === event.currentTarget) close();
+        }}
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          touchStart.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(event) => {
+          const start = touchStart.current;
+          touchStart.current = null;
+          if (!start || items.length < 2 || zoom !== 1) return;
+          const touch = event.changedTouches[0];
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          // 手机上左右一划就切上一张 / 下一张
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            step(dx < 0 ? 1 : -1);
+          }
         }}
       >
         {(loading || !url) && !failed && (

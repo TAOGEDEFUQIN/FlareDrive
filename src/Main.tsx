@@ -46,6 +46,7 @@ import FileDetailDialog from "./FileDetailDialog";
 import { downloadFile, openFile, signedDownloadUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
+import { humanReadableSize } from "./app/utils";
 import {
   LIBRARY_EVENT,
   LibraryEntry,
@@ -691,6 +692,37 @@ function Main({
     [stars]
   );
 
+  // 桌面端键盘：Esc 退出多选、Ctrl/⌘+A 全选、Backspace 回上一级
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable)
+        return;
+      if (document.querySelector(".MuiDialog-root")) return;
+      if (event.key === "Escape" && selecting) {
+        setSelecting(false);
+        setSelected([]);
+        return;
+      }
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "a" &&
+        selecting
+      ) {
+        event.preventDefault();
+        setSelected(visibleFiles.map((file) => file.key));
+        return;
+      }
+      if (event.key === "Backspace" && section === "files" && !selecting) {
+        event.preventDefault();
+        goUp();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting, section, visibleFiles, goUp]);
+
   // 分享：给一个带签名、7 天内有效的直链，别人不用登录也能看/下载
   const handleShare = useCallback(
     async (file: FileItem) => {
@@ -1061,6 +1093,28 @@ function Main({
       >
         {section === "files" && (
           <>
+            {!loading && visibleFiles.length > 0 && (
+              <Typography
+                data-fd="summary"
+                sx={{
+                  display: "block",
+                  fontSize: 11.5,
+                  color: "text.secondary",
+                  margin: "0 6px 8px",
+                  animation: "fdLineIn .5s ease-out both",
+                }}
+              >
+                {visibleFiles.filter((file) => isDirectory(file)).length} 个文件夹
+                {" · "}
+                {visibleFiles.filter((file) => !isDirectory(file)).length} 个文件
+                {(() => {
+                  const total = visibleFiles
+                    .filter((file) => !isDirectory(file))
+                    .reduce((sum, file) => sum + (file.size ?? 0), 0);
+                  return total > 0 ? ` · 共 ${humanReadableSize(total)}` : "";
+                })()}
+              </Typography>
+            )}
             {sort === "custom" && !loading && (
               <Typography
                 variant="caption"
