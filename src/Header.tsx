@@ -1,7 +1,8 @@
 import { useState } from "react";
 import {
+  Badge,
   Box,
-  Divider,
+  ButtonBase,
   IconButton,
   InputBase,
   ListItemIcon,
@@ -13,6 +14,8 @@ import {
 } from "@mui/material";
 import {
   Check as CheckIcon,
+  CloudDownload as CloudDownloadIcon,
+  CloudUpload as CloudUploadIcon,
   CreateNewFolder as CreateNewFolderIcon,
   DarkMode as DarkModeIcon,
   GridView as GridViewIcon,
@@ -57,6 +60,9 @@ function Header({
   onShowProgress,
   onLogout,
   onCreateFolder,
+  transferCount,
+  transferPercent,
+  transferType,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -69,6 +75,9 @@ function Header({
   onShowProgress: () => void;
   onLogout: () => void;
   onCreateFolder: () => void;
+  transferCount: number;
+  transferPercent: number;
+  transferType: "upload" | "download";
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
   const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
@@ -175,6 +184,59 @@ function Header({
         </IconButton>
       </Tooltip>
 
+      {/* 上传 / 下载入口常驻工具栏，不再藏进“更多” */}
+      <ButtonBase
+        onClick={onShowProgress}
+        aria-label="传输进度"
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.75,
+          padding: "6px 12px 6px 10px",
+          borderRadius: 999,
+          flexShrink: 0,
+          border: "1px solid",
+          borderColor:
+            transferCount > 0
+              ? "rgba(99,102,241,0.55)"
+              : (theme) =>
+                  theme.palette.mode === "dark"
+                    ? "rgba(255,255,255,0.1)"
+                    : "rgba(99,102,241,0.22)",
+          backgroundColor: (theme) =>
+            transferCount > 0
+              ? "rgba(99,102,241,0.12)"
+              : theme.palette.mode === "dark"
+              ? "rgba(12,15,28,0.5)"
+              : "rgba(255,255,255,0.7)",
+          "&:hover": { backgroundColor: "rgba(99,102,241,0.18)" },
+        }}
+      >
+        <Badge
+          badgeContent={transferCount}
+          color="primary"
+          overlap="circular"
+          sx={{ "& .MuiBadge-badge": { fontSize: 10, height: 16, minWidth: 16 } }}
+        >
+          {transferType === "download" ? (
+            <CloudDownloadIcon sx={{ fontSize: 20, color: "primary.main" }} />
+          ) : (
+            <CloudUploadIcon sx={{ fontSize: 20, color: "primary.main" }} />
+          )}
+        </Badge>
+        <Typography
+          sx={{
+            display: { xs: "none", sm: "block" },
+            fontSize: 12.5,
+            fontWeight: 600,
+            whiteSpace: "nowrap",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {transferCount > 0 ? `${transferPercent.toFixed(0)}%` : "传输"}
+        </Typography>
+      </ButtonBase>
+
       <IconButton
         aria-label="更多"
         onClick={(e) => setMoreAnchor(e.currentTarget)}
@@ -213,15 +275,6 @@ function Header({
         open={Boolean(moreAnchor)}
         onClose={() => setMoreAnchor(null)}
       >
-        <MenuItem
-          onClick={() => {
-            setMoreAnchor(null);
-            onShowProgress();
-          }}
-        >
-          传输进度
-        </MenuItem>
-        <Divider sx={{ marginY: 0.5 }} />
         <MenuItem
           onClick={() => {
             setMoreAnchor(null);

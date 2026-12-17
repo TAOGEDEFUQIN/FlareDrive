@@ -4,10 +4,17 @@ import {
   Breadcrumbs,
   Button,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
   Link,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import {
+  ArrowBack as ArrowBackIcon,
   CloudUpload as CloudUploadIcon,
   FolderOpen as FolderOpenIcon,
   Home as HomeIcon,
@@ -55,10 +62,12 @@ function PathBreadcrumb({
   path,
   onCwdChange,
   onDropFile,
+  onBack,
 }: {
   path: string;
   onCwdChange: (newCwd: string) => void;
   onDropFile: (dir: string, key: string) => void;
+  onBack: () => void;
 }) {
   const parts = path.replace(/\/$/, "").split("/");
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -109,46 +118,84 @@ function PathBreadcrumb({
   });
 
   return (
-    <Breadcrumbs
-      separator="›"
-      sx={{ padding: "2px 4px", marginBottom: "14px", fontSize: 13 }}
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 0.5,
+        marginBottom: "14px",
+        minHeight: 34,
+      }}
     >
-      <Box
-        {...dropProps("", -1)}
-        data-fd-dir=""
-        onClick={() => onCwdChange("")}
-        sx={{ ...chipSx(-1), cursor: "pointer" }}
-      >
-        <HomeIcon sx={{ fontSize: 16, color: "primary.main" }} />
-        根目录
-      </Box>
-      {parts.map((part, index) =>
-        index === parts.length - 1 ? (
-          <Box
-            key={index}
-            {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
-            data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
-            sx={{ ...chipSx(index), color: "text.primary" }}
-          >
-            {part}
-          </Box>
-        ) : (
-          <Link
-            key={index}
-            component="button"
-            underline="none"
-            {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
-            data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
-            sx={{ ...chipSx(index), cursor: "pointer" }}
-            onClick={() => {
-              onCwdChange(parts.slice(0, index + 1).join("/") + "/");
+      <Tooltip title={path ? "返回上一级" : "已经在根目录了"}>
+        <span>
+          <IconButton
+            size="small"
+            aria-label="返回上一级"
+            disabled={!path}
+            onClick={onBack}
+            sx={{
+              width: 30,
+              height: 30,
+              borderRadius: "50%",
+              color: "primary.main",
+              backgroundColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(26,29,48,0.7)"
+                  : "rgba(255,255,255,0.78)",
+              border: "1px solid",
+              borderColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.07)"
+                  : "rgba(255,255,255,0.9)",
+              "&.Mui-disabled": { opacity: 0.35 },
             }}
           >
-            {part}
-          </Link>
-        )
-      )}
-    </Breadcrumbs>
+            <ArrowBackIcon sx={{ fontSize: 17 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Breadcrumbs
+        separator="›"
+        sx={{ padding: "2px 4px", fontSize: 13, flexWrap: "wrap" }}
+      >
+        <Box
+          {...dropProps("", -1)}
+          data-fd-dir=""
+          onClick={() => onCwdChange("")}
+          sx={{ ...chipSx(-1), cursor: "pointer" }}
+        >
+          <HomeIcon sx={{ fontSize: 16, color: "primary.main" }} />
+          根目录
+        </Box>
+        {parts.map((part, index) =>
+          index === parts.length - 1 ? (
+            <Box
+              key={index}
+              {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
+              data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
+              sx={{ ...chipSx(index), color: "text.primary" }}
+            >
+              {part}
+            </Box>
+          ) : (
+            <Link
+              key={index}
+              component="button"
+              underline="none"
+              {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
+              data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
+              sx={{ ...chipSx(index), cursor: "pointer" }}
+              onClick={() => {
+                onCwdChange(parts.slice(0, index + 1).join("/") + "/");
+              }}
+            >
+              {part}
+            </Link>
+          )
+        )}
+      </Breadcrumbs>
+    </Box>
   );
 }
 
@@ -166,6 +213,7 @@ function Main({
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
+  const [exitPrompt, setExitPrompt] = useState(false);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showUploadDrawer, setShowUploadDrawer] = useState(false);
@@ -191,6 +239,95 @@ function Main({
   const transferQueue = useTransferQueue();
   const uploadEnqueue = useUploadEnqueue();
   const downloadEnqueue = useDownloadEnqueue();
+
+  const cwdRef = useRef(cwd);
+  cwdRef.current = cwd;
+
+  const parentOf = (path: string) => {
+    const trimmed = path.replace(/\/$/, "");
+    if (!trimmed) return "";
+    const index = trimmed.lastIndexOf("/");
+    return index <= 0 ? "" : trimmed.slice(0, index + 1);
+  };
+
+  // 进入某一级目录：写一条历史记录，浏览器/手机返回键才能逐级回退
+  const navigate = useCallback((next: string) => {
+    try {
+      window.history.pushState({ fd: true, cwd: next }, "");
+    } catch {
+      /* ignore */
+    }
+    setCwd(next);
+  }, []);
+
+  const goUp = useCallback(() => {
+    const state = window.history.state as { fd?: boolean } | null;
+    if (state?.fd) {
+      window.history.back();
+      return;
+    }
+    setCwd(parentOf(cwdRef.current));
+  }, []);
+
+  // 初始化：根目录下面垫一条记录，避免“返回即退出网页”
+  useEffect(() => {
+    const state = window.history.state as
+      | { fd?: boolean; cwd?: string }
+      | null;
+    if (state?.fd) {
+      if (typeof state.cwd === "string" && state.cwd !== cwdRef.current) {
+        setCwd(state.cwd);
+      }
+      return;
+    }
+    try {
+      window.history.replaceState({ fd: true, cwd: "" }, "");
+      window.history.pushState({ fd: true, cwd: "", slack: true }, "");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // 返回键：有上级就回上级，已在根目录则询问是否退出
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { fd?: boolean; cwd?: string } | null;
+      if (!state?.fd) {
+        setCwd("");
+        return;
+      }
+      const target = typeof state.cwd === "string" ? state.cwd : "";
+      if (target !== cwdRef.current) {
+        setCwd(target);
+        return;
+      }
+      if (!cwdRef.current) {
+        // 再按一次就真的要离开了，先把垫底记录补回来并询问
+        try {
+          window.history.pushState({ fd: true, cwd: "", slack: true }, "");
+        } catch {
+          /* ignore */
+        }
+        setExitPrompt(true);
+      } else {
+        setCwd(parentOf(cwdRef.current));
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const leavePage = () => {
+    setExitPrompt(false);
+    try {
+      window.close();
+    } catch {
+      /* ignore */
+    }
+    setTimeout(() => {
+      if (!window.closed) window.location.replace("about:blank");
+    }, 160);
+  };
 
   const fetchFiles = useCallback(() => {
     fetchPath(cwd)
@@ -313,12 +450,12 @@ function Main({
   const handleOpen = useCallback(
     (file: FileItem) => {
       if (isDirectory(file)) {
-        setCwd(file.key.endsWith("/") ? file.key : `${file.key}/`);
+        navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
         return;
       }
       openFile(file.key).catch(onError);
     },
-    [onError]
+    [navigate, onError]
   );
 
   const handleShare = useCallback((file: FileItem) => {
@@ -505,13 +642,12 @@ function Main({
         );
       }}
     >
-      {cwd && (
-        <PathBreadcrumb
-          path={cwd}
-          onCwdChange={setCwd}
-          onDropFile={handleDropOnBreadcrumb}
-        />
-      )}
+      <PathBreadcrumb
+        path={cwd}
+        onCwdChange={navigate}
+        onBack={goUp}
+        onDropFile={handleDropOnBreadcrumb}
+      />
 
       <Box sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}>
         {sort === "custom" && !loading && (
@@ -670,6 +806,30 @@ function Main({
           if (moveTarget) runMove(moveTarget, dir);
         }}
       />
+
+      <Dialog
+        open={exitPrompt}
+        onClose={() => setExitPrompt(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontSize: 17, fontWeight: 700 }}>
+          要离开网盘吗？
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            现在已经在根目录，没有上一级文件夹了。继续返回会离开这个页面。
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ padding: "8px 20px 18px", gap: 1 }}>
+          <Button onClick={() => setExitPrompt(false)} variant="text">
+            留在页面
+          </Button>
+          <Button onClick={leavePage} variant="contained" color="error">
+            离开页面
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {movingName && (
         <Box
