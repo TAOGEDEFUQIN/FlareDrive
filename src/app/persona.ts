@@ -94,7 +94,7 @@ export function bucketOf(
 }
 
 export const BUCKET_GREETING: Record<DayBucket, string> = {
-  dawn: "已经这么晚了",
+  dawn: "已经很晚了",
   morning: "早上好呀",
   noon: "中午啦",
   afternoon: "下午好",
@@ -119,4 +119,5 @@ export function prefersDark(
   const bucket = bucketOf(date, options);
   return bucket === "night" || bucket === "dawn";
 }
+
 

@@ -7,7 +7,7 @@ import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
 import TransferStrip, { summarize } from "./TransferStrip";
-import { Ambient } from "./Greeting";
+import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
@@ -419,6 +419,65 @@ function App() {
             ".MuiFab-root": {
               animation: "fdBreathe 5.5s ease-in-out infinite",
             },
+            /* —— 背景动效：时段的天体与天气的流动 —— */
+            "@keyframes fdBgFloatA": {
+              "0%": { transform: "translate3d(0,0,0) scale(1)" },
+              "50%": { transform: "translate3d(6vw,4vh,0) scale(1.08)" },
+              "100%": { transform: "translate3d(0,0,0) scale(1)" },
+            },
+            "@keyframes fdBgFloatB": {
+              "0%": { transform: "translate3d(0,0,0) scale(1.05)" },
+              "50%": { transform: "translate3d(-5vw,-5vh,0) scale(0.95)" },
+              "100%": { transform: "translate3d(0,0,0) scale(1.05)" },
+            },
+            "@keyframes fdBgDrift": {
+              "0%": { transform: "translateX(-62vw)" },
+              "100%": { transform: "translateX(112vw)" },
+            },
+            "@keyframes fdBgRainA": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "-240px 760px" },
+            },
+            "@keyframes fdBgRainB": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "-320px 620px" },
+            },
+            "@keyframes fdBgSnow": {
+              "0%": { backgroundPosition: "0 0" },
+              "100%": { backgroundPosition: "24px 560px" },
+            },
+            "@keyframes fdBgFog": {
+              "0%": { transform: "translateX(-4%)" },
+              "100%": { transform: "translateX(4%)" },
+            },
+            "@keyframes fdBgTwinkle": {
+              "0%,100%": { opacity: 0.24 },
+              "50%": { opacity: 1 },
+            },
+            "@keyframes fdBgMoon": {
+              "0%,100%": { transform: "scale(1)", opacity: 0.92 },
+              "50%": { transform: "scale(1.05)", opacity: 1 },
+            },
+            "@keyframes fdBgSun": {
+              "0%,100%": { transform: "scale(1)", opacity: 0.82 },
+              "50%": { transform: "scale(1.1)", opacity: 1 },
+            },
+            "@keyframes fdBgSweep": {
+              "0%": { transform: "translateX(0) rotate(18deg)", opacity: 0 },
+              "16%": { opacity: 0.85 },
+              "72%": { opacity: 0.45 },
+              "100%": {
+                transform: "translateX(125vw) rotate(18deg)",
+                opacity: 0,
+              },
+            },
+            "@keyframes fdBgFlash": {
+              "0%,88%,100%": { opacity: 0 },
+              "89%": { opacity: 0.72 },
+              "90.5%": { opacity: 0 },
+              "92%": { opacity: 0.42 },
+              "93.5%": { opacity: 0 },
+            },
             "@media (prefers-reduced-motion: reduce)": {
               ".fd-grid-item, .MuiFab-root, .MuiFab-root *": {
                 animation: "none !important",
@@ -426,11 +485,12 @@ function App() {
               "[data-fd], [data-fd] *, .fd-greet::after": {
                 animation: "none !important",
               },
+              '[data-fd="backdrop"] span': { animation: "none !important" },
             },
           },
         ]}
       />
-      <Ambient bucket={bucket} />
+      <Backdrop bucket={bucket} weather={weather?.ok ? weather.kind : null} />
       {!authed ? (
         <LoginDialog onSuccess={() => window.location.reload()} />
       ) : (
@@ -497,4 +557,5 @@ function App() {
 }
 
 export default App;
+
 

@@ -7,7 +7,7 @@ const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周�
 
 /** 第一行：像人说话那样开口，而不是「凌晨好」这种公文式问候 */
 const HEAD: Record<DayBucket, (name: string) => string> = {
-  dawn: (name) => `已经这么晚了，${name}`,
+  dawn: (name) => `已经很晚了，${name}`,
   morning: (name) => `早上好呀，${name}`,
   noon: (name) => `中午啦，${name}`,
   afternoon: (name) => `下午好，${name}`,
@@ -122,6 +122,7 @@ export default function GreetingBar({
     }`;
 
     let body: string;
+    let badge = "";
     if (weather?.ok) {
       const { scene, care } = copyOf(
         weather.kind,
@@ -129,19 +130,16 @@ export default function GreetingBar({
         weather.isDay,
         current
       );
-      const reading =
-        weather.temp !== null
-          ? `此刻${weather.label}，${weather.temp}°C`
-          : `此刻${weather.label}`;
-      const parts = [`${iconOf(weather.kind, weather.isDay)} ${reading}`];
-      if (scene) parts.push(scene);
-      if (care) parts.push(care);
-      body = `${parts.join("，")} · ${date}`;
+      badge = `${iconOf(weather.kind, weather.isDay)} ${weather.label}${
+        weather.temp !== null ? ` ${weather.temp}°C` : ""
+      }`;
+      const tail = [scene, care].filter(Boolean).join("，");
+      body = tail ? `${tail} · ${date}` : date;
     } else {
       body = `${BUCKET_HINT[current] ?? BUCKET_HINT[bucket]} · ${date}`;
     }
 
-    return { head, body, initial: name.slice(0, 1).toUpperCase() };
+    return { head, body, badge, initial: name.slice(0, 1).toUpperCase() };
   }, [nickname, weather, bucket]);
 
   return (
@@ -191,20 +189,59 @@ export default function GreetingBar({
         {lines.initial}
       </Box>
 
-      <Box sx={{ minWidth: 0 }}>
-        <Typography
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Box
           sx={{
-            fontSize: { xs: 15.5, sm: 18 },
-            fontWeight: 700,
-            lineHeight: 1.25,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .55s both",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1.25,
           }}
         >
-          {lines.head}
-        </Typography>
+          <Typography
+            sx={{
+              fontSize: { xs: 15.5, sm: 18 },
+              fontWeight: 700,
+              lineHeight: 1.25,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .55s both",
+            }}
+          >
+            {lines.head}
+          </Typography>
+          {lines.badge && (
+            <Box
+              sx={{
+                flexShrink: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: { xs: "1px 7px", sm: "2px 9px" },
+                borderRadius: "999px",
+                fontSize: { xs: 10.5, sm: 11.5 },
+                fontWeight: 600,
+                letterSpacing: "0.2px",
+                whiteSpace: "nowrap",
+                color: "text.secondary",
+                backgroundColor: (theme) =>
+                  theme.palette.mode === "dark"
+                    ? "rgba(255,255,255,0.07)"
+                    : "rgba(99,102,241,0.09)",
+                border: "1px solid",
+                borderColor: (theme) =>
+                  theme.palette.mode === "dark"
+                    ? "rgba(255,255,255,0.08)"
+                    : "rgba(99,102,241,0.16)",
+                animation:
+                  "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .7s both",
+              }}
+            >
+              {lines.badge}
+            </Box>
+          )}
+        </Box>
         <Typography
           sx={{
             marginTop: "2px",
@@ -224,3 +261,4 @@ export default function GreetingBar({
     </Box>
   );
 }
+
