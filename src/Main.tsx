@@ -42,6 +42,7 @@ import LibraryView from "./LibraryView";
 import TrashView from "./TrashView";
 import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
+import FileDetailDialog from "./FileDetailDialog";
 import { downloadFile, openFile, signedDownloadUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
@@ -278,6 +279,7 @@ function Main({
   const [order, setOrder] = useState<string[]>(() => readOrder(""));
 
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
+  const [detailTarget, setDetailTarget] = useState<FileItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileItem | null>(null);
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
   const [renameBusy, setRenameBusy] = useState(false);
@@ -296,6 +298,7 @@ function Main({
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
 
   const dragDepth = useRef(0);
+  const recordedUploads = useRef<Set<string>>(new Set());
   const transferQueue = useTransferQueue();
   const uploadEnqueue = useUploadEnqueue();
   const downloadEnqueue = useDownloadEnqueue();
@@ -504,6 +507,18 @@ function Main({
     } else if (lastUploadKey) {
       fetchFiles();
       setLastUploadKey(null);
+    }
+    // 上传成功的文件顺手记进「最近」，醒来就能看到自己传了什么
+    if (lastFile.type === "upload" && lastFile.status === "completed") {
+      if (!recordedUploads.current.has(lastFile.id)) {
+        recordedUploads.current.add(lastFile.id);
+        pushRecent({
+          key: lastFile.remoteKey,
+          size: lastFile.total,
+          uploaded: new Date().toISOString(),
+          httpMetadata: { contentType: lastFile.file?.type ?? "" },
+        });
+      }
     }
   }, [cwd, fetchFiles, lastUploadKey, transferQueue]);
 
@@ -1082,6 +1097,7 @@ function Main({
                 onMoveInto={handleMoveInto}
                 onReorder={handleReorder}
                 onMoveTo={openMoveDialog}
+                onDetails={setDetailTarget}
                 onDropDir={(file, dir) => runMove(file, dir)}
                 emptyMessage={
                   <Centered>
@@ -1373,6 +1389,17 @@ function Main({
         onPick={(dir) => {
           if (moveTarget) runMove(moveTarget, dir);
         }}
+      />
+
+      <FileDetailDialog
+        file={detailTarget}
+        open={Boolean(detailTarget)}
+        starred={Boolean(detailTarget && starredKeys.has(detailTarget.key))}
+        onClose={() => setDetailTarget(null)}
+        onToggleStar={handleToggleStar}
+        onShare={handleShare}
+        onDownload={handleDownload}
+        onReveal={revealItem}
       />
 
       <MoveFolderDialog

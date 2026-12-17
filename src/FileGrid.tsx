@@ -15,6 +15,7 @@ import {
   DriveFileRenameOutline as RenameIcon,
   DriveFileMoveOutlined as MoveIcon,
   FolderOpen as FolderOpenIcon,
+  InfoOutlined as InfoIcon,
   Share as ShareIcon,
   Star as StarIcon,
   StarBorder as StarBorderIcon,
@@ -213,6 +214,7 @@ function FileGrid({
   selectable,
   selectedKeys,
   onToggleSelect,
+  onDetails,
 }: {
   files: FileItem[];
   view: "grid" | "list";
@@ -231,6 +233,7 @@ function FileGrid({
   selectable?: boolean;
   selectedKeys?: Set<string>;
   onToggleSelect?: (file: FileItem) => void;
+  onDetails?: (file: FileItem) => void;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
@@ -854,6 +857,16 @@ function FileGrid({
               <StarBorderIcon fontSize="small" />
             )}
             {starredKeys?.has(menuFile.key) ? "取消收藏" : "收藏"}
+          </MenuItem>
+        )}
+        {onDetails && menuFile && (
+          <MenuItem
+            onClick={() => {
+              onDetails(menuFile);
+              closeMenu();
+            }}
+          >
+            <InfoIcon fontSize="small" /> 详情
           </MenuItem>
         )}
         <MenuItem
