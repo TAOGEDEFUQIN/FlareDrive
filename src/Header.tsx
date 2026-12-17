@@ -21,6 +21,7 @@ import {
   GridView as GridViewIcon,
   LightMode as LightModeIcon,
   Logout as LogoutIcon,
+  CleaningServices as CleaningServicesIcon,
   MoreHoriz as MoreHorizIcon,
   Person as PersonIcon,
   Search as SearchIcon,
@@ -66,6 +67,7 @@ function Header({
   transferType,
   nickname,
   onRenameNickname,
+  onCleanup,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -83,6 +85,7 @@ function Header({
   transferType: "upload" | "download";
   nickname: string;
   onRenameNickname: () => void;
+  onCleanup: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
   const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
@@ -308,6 +311,17 @@ function Header({
             <PersonIcon fontSize="small" />
           </ListItemIcon>
           修改昵称
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            onCleanup();
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: "26px !important" }}>
+            <CleaningServicesIcon fontSize="small" />
+          </ListItemIcon>
+          清理残留分片
         </MenuItem>
         <MenuItem
           onClick={() => {

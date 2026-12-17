@@ -10,6 +10,7 @@ import TransferStrip, { summarize } from "./TransferStrip";
 import Greeting, { Ambient } from "./Greeting";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
+import CleanupDialog from "./CleanupDialog";
 import {
   TransferQueueProvider,
   useTransferQueue,
@@ -61,6 +62,7 @@ function Workspace({
   onRenameNickname: () => void;
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
+  const [showCleanup, setShowCleanup] = useState(false);
   const tasks = useTransferQueue();
   const { count, percent, active } = summarize(tasks);
   const transferType =
@@ -108,6 +110,7 @@ function Workspace({
         transferType={transferType}
         nickname={nickname}
         onRenameNickname={onRenameNickname}
+        onCleanup={() => setShowCleanup(true)}
       />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
@@ -115,6 +118,7 @@ function Workspace({
         open={showProgressDialog}
         onClose={() => setShowProgressDialog(false)}
       />
+      <CleanupDialog open={showCleanup} onClose={() => setShowCleanup(false)} />
     </Stack>
   );
 }
