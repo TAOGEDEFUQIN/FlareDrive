@@ -102,7 +102,7 @@ function Header({
         minHeight: "auto",
         flexWrap: { xs: "wrap", sm: "nowrap" },
         borderRadius: "20px",
-        animation: "fdToolbarIn .6s cubic-bezier(.16,.9,.3,1) .14s both",
+        animation: "fdToolbarIn 1s cubic-bezier(.16,.9,.3,1) .22s both",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(24,27,45,0.72)"
@@ -346,3 +346,4 @@ function Header({
 }
 
 export default Header;
+

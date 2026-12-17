@@ -127,7 +127,7 @@ function PathBreadcrumb({
         gap: 0.5,
         marginBottom: "14px",
         minHeight: 34,
-        animation: "fdGreetIn .5s cubic-bezier(.22,.68,.36,1) .3s both",
+        animation: "fdGreetIn .8s cubic-bezier(.16,.9,.3,1) .5s both",
       }}
     >
       <Tooltip title={path ? "返回上一级" : "已经在根目录了"}>
@@ -926,4 +926,5 @@ function Main({
 }
 
 export default Main;
+
 

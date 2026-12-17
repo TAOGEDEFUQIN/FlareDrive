@@ -83,7 +83,7 @@ export default function GreetingBar({
             : "rgba(255,255,255,0.9)",
         boxShadow: "0 22px 48px -34px rgba(18,22,45,0.6)",
         backdropFilter: "blur(18px) saturate(160%)",
-        animation: "fdGreetIn .55s cubic-bezier(.22,.68,.36,1) both",
+        animation: "fdGreetIn .95s cubic-bezier(.16,.9,.3,1) both",
       }}
     >
       <Box
@@ -99,7 +99,7 @@ export default function GreetingBar({
           fontWeight: 700,
           fontSize: { xs: 15, sm: 18 },
           boxShadow: "0 14px 26px -16px rgba(99,102,241,0.9)",
-          animation: "fdAvatarPop .5s cubic-bezier(.22,.68,.36,1) .18s both",
+          animation: "fdAvatarPop .85s cubic-bezier(.16,.9,.3,1) .35s both",
         }}
       >
         {lines.initial}
@@ -114,7 +114,7 @@ export default function GreetingBar({
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            animation: "fdLineIn .5s cubic-bezier(.22,.68,.36,1) .3s both",
+            animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .55s both",
           }}
         >
           {lines.head}
@@ -129,7 +129,7 @@ export default function GreetingBar({
             WebkitLineClamp: 2,
             WebkitBoxOrient: "vertical",
             overflow: "hidden",
-            animation: "fdLineIn .5s cubic-bezier(.22,.68,.36,1) .46s both",
+            animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .75s both",
           }}
         >
           {lines.body}
@@ -138,3 +138,4 @@ export default function GreetingBar({
     </Box>
   );
 }
+

@@ -227,7 +227,7 @@ function App() {
     document.body.classList.add("fd-intro");
     const timer = window.setTimeout(
       () => document.body.classList.remove("fd-intro"),
-      1800
+      2800
     );
     return () => {
       window.clearTimeout(timer);
@@ -311,10 +311,18 @@ function App() {
               "70%": { opacity: 1, transform: "translateY(3px) scale(1.004)", filter: "blur(0px)" },
               "100%": { opacity: 1, transform: "none", filter: "blur(0px)" },
             },
-            /* 问候栏上扫过的一道微光 */
+            /* 问候栏上扫过的一道微光：扫完淡出，不在卡面上留白条 */
             "@keyframes fdShine": {
-              "0%": { transform: "translateX(-120%)" },
-              "100%": { transform: "translateX(120%)" },
+              "0%": {
+                opacity: 0,
+                transform: "translateX(-160%)",
+              },
+              "18%": { opacity: 1 },
+              "78%": { opacity: 1 },
+              "100%": {
+                opacity: 0,
+                transform: "translateX(340%)",
+              },
             },
             "@keyframes fdAvatarPop": {
               "0%": { opacity: 0, transform: "scale(0.3) rotate(-25deg)" },
@@ -347,28 +355,29 @@ function App() {
                 background:
                   "linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)",
                 pointerEvents: "none",
-                animation: "fdShine 1.35s cubic-bezier(.3,.7,.4,1) .55s both",
+                opacity: 0,
+                animation: "fdShine 1.9s cubic-bezier(.32,.7,.4,1) .75s both",
               },
             },
             ".fd-grid-item": {
-              animation: "fdRise .58s cubic-bezier(.16,.9,.3,1) both",
+              animation: "fdRise .92s cubic-bezier(.16,.9,.3,1) both",
             },
-            ".fd-grid-item:nth-of-type(2)": { animationDelay: "45ms" },
-            ".fd-grid-item:nth-of-type(3)": { animationDelay: "90ms" },
-            ".fd-grid-item:nth-of-type(4)": { animationDelay: "135ms" },
-            ".fd-grid-item:nth-of-type(5)": { animationDelay: "180ms" },
-            ".fd-grid-item:nth-of-type(6)": { animationDelay: "225ms" },
-            ".fd-grid-item:nth-of-type(7)": { animationDelay: "270ms" },
-            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "315ms" },
+            ".fd-grid-item:nth-of-type(2)": { animationDelay: "75ms" },
+            ".fd-grid-item:nth-of-type(3)": { animationDelay: "150ms" },
+            ".fd-grid-item:nth-of-type(4)": { animationDelay: "225ms" },
+            ".fd-grid-item:nth-of-type(5)": { animationDelay: "300ms" },
+            ".fd-grid-item:nth-of-type(6)": { animationDelay: "375ms" },
+            ".fd-grid-item:nth-of-type(7)": { animationDelay: "450ms" },
+            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "525ms" },
             /* 首次进入时，卡片排在问候栏、工具栏、面包屑之后依次浮现 */
-            ".fd-intro .fd-grid-item:nth-of-type(1)": { animationDelay: "400ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "445ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "490ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "535ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "580ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "625ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "670ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "715ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(1)": { animationDelay: "760ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "840ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "920ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "1000ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "1080ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "1160ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "1240ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "1320ms" },
             /* 切换目录时，旧列表依次向上抽走 */
             ".fd-leave .fd-grid-item": {
               animation: "fdCardOut .26s cubic-bezier(.45,0,.75,.3) both",
