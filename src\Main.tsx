@@ -44,6 +44,10 @@ import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
 import FileDetailDialog from "./FileDetailDialog";
 import PhotosView, { isImageFile } from "./PhotosView";
+import {
+  readDroppedTree,
+  uploadDroppedTree,
+} from "./app/folderUpload";
 import { downloadFile, openFile, signedShareUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
@@ -1121,17 +1125,25 @@ function Main({
           setDragging(false);
         }
       }}
-      onDrop={(e) => {
+      onDrop={async (e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        uploadEnqueue(
-          ...Array.from(e.dataTransfer.files).map((file) => ({
-            file,
-            basedir: cwd,
-          }))
-        );
+        const items = e.dataTransfer.items;
+        const plain = Array.from(e.dataTransfer.files);
+        if (items && items.length) {
+          try {
+            const tree = await readDroppedTree(items);
+            if (tree && tree.length) {
+              await uploadDroppedTree(tree, cwd, uploadEnqueue);
+              return;
+            }
+          } catch {
+            /* 读不出目录结构就走普通文件上传 */
+          }
+        }
+        uploadEnqueue(...plain.map((file) => ({ file, basedir: cwd })));
       }}
     >
       <Box sx={{ display: { xs: "none", sm: "block" } }}>
