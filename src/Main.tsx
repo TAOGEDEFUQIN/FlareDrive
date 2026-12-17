@@ -74,24 +74,6 @@ import {
 } from "./app/transferQueue";
 import type { SortKey, ViewMode } from "./Header";
 
-function Centered({ children }: { children: React.ReactNode }) {
-  return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
-        justifyContent: "center",
-        alignItems: "center",
-        height: "46vh",
-        color: "text.secondary",
-      }}
-    >
-      {children}
-    </Box>
-  );
-}
-
 function PathBreadcrumb({
   path,
   onCwdChange,
@@ -298,6 +280,11 @@ function Main({
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
 
+  // 全盘搜索：当前目录找不到时，可以扩到整个网盘
+  const [scopeAll, setScopeAll] = useState(false);
+  const [allResults, setAllResults] = useState<LibraryEntry[]>([]);
+  const [allLoading, setAllLoading] = useState(false);
+
   const dragDepth = useRef(0);
   const recordedUploads = useRef<Set<string>>(new Set());
   const transferQueue = useTransferQueue();
@@ -500,6 +487,12 @@ function Main({
     refreshTrash(true);
   }, [section, refreshTrash]);
 
+  // 首次进入先摸一下回收站数量，分区上的小红点才不会一直是 0
+  useEffect(() => {
+    refreshTrash(false).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (!transferQueue.length) return;
     const lastFile = transferQueue[transferQueue.length - 1];
@@ -691,6 +684,62 @@ function Main({
     () => new Set(stars.map((entry) => entry.file.key)),
     [stars]
   );
+
+  // 全盘搜索：递归扫一遍目录树，最多 200 条，够用又不至于把桶翻烂
+  useEffect(() => {
+    const query = search.trim().toLowerCase();
+    if (!scopeAll || !query) {
+      setAllResults([]);
+      setAllLoading(false);
+      return;
+    }
+    let alive = true;
+    setAllLoading(true);
+    const timer = window.setTimeout(async () => {
+      const acc: FileItem[] = [];
+      const walk = async (dir: string, depth: number): Promise<void> => {
+        if (!alive || acc.length >= 200 || depth > 4) return;
+        let items: FileItem[] = [];
+        try {
+          items = await fetchPath(dir);
+        } catch {
+          return;
+        }
+        for (const item of items) {
+          if (!alive || acc.length >= 200) return;
+          if (extractFilename(item.key).toLowerCase().includes(query)) {
+            acc.push(item);
+          }
+          if (isDirectory(item) && depth < 4) {
+            const next = item.key.endsWith("/") ? item.key : `${item.key}/`;
+            await walk(next, depth + 1);
+          }
+        }
+      };
+      try {
+        await walk("", 0);
+      } catch {
+        /* 某些目录读不到就跳过 */
+      }
+      if (!alive) return;
+      setAllResults(
+        acc.map((file) => ({
+          file,
+          at: new Date(file.uploaded).getTime() || Date.now(),
+        }))
+      );
+      setAllLoading(false);
+    }, 320);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [scopeAll, search]);
+
+  // 搜索框清空时收起全盘模式
+  useEffect(() => {
+    if (!search.trim()) setScopeAll(false);
+  }, [search]);
 
   // 桌面端键盘：Esc 退出多选、Ctrl/⌘+A 全选、Backspace 回上一级
   useEffect(() => {
@@ -1093,6 +1142,67 @@ function Main({
       >
         {section === "files" && (
           <>
+            {search.trim() && (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  margin: "2px 6px 10px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>
+                  搜索「{search.trim()}」
+                </Typography>
+                <ButtonBase
+                  onClick={() => setScopeAll((value) => !value)}
+                  sx={{
+                    padding: "4px 11px",
+                    borderRadius: 999,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: scopeAll ? "#fff" : "primary.main",
+                    background: scopeAll
+                      ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                      : "rgba(99,102,241,0.12)",
+                    transition: "background .25s, color .25s",
+                  }}
+                >
+                  {scopeAll ? "正在搜整个网盘" : "只搜当前目录 · 点这里搜全盘"}
+                </ButtonBase>
+              </Box>
+            )}
+
+            {scopeAll && search.trim() ? (
+              allLoading ? (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    padding: "18px 8px",
+                    color: "text.secondary",
+                    fontSize: 12.5,
+                  }}
+                >
+                  <CircularProgress size={18} />
+                  正在翻遍整个网盘…
+                </Box>
+              ) : (
+                <LibraryView
+                  entries={allResults}
+                  starredKeys={starredKeys}
+                  onOpen={openLibraryItem}
+                  onDownload={handleDownload}
+                  onStar={handleToggleStar}
+                  onReveal={revealItem}
+                  emptyTitle="全盘也没有找到"
+                  emptyHint="换个更短的关键词试试，比如只输文件名里的一两个字。"
+                />
+              )
+            ) : (
+            <>
             {!loading && visibleFiles.length > 0 && (
               <Typography
                 data-fd="summary"
@@ -1154,16 +1264,72 @@ function Main({
                 onDetails={setDetailTarget}
                 onDropDir={(file, dir) => runMove(file, dir)}
                 emptyMessage={
-                  <Centered>
-                    <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />
-                    <Typography variant="body2">
-                      {search
-                        ? "没有匹配的文件"
-                        : "这里还空空的，点右下角按钮上传文件"}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 1.2,
+                      height: "46vh",
+                      textAlign: "center",
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        width: 78,
+                        height: 78,
+                        borderRadius: "26px",
+                        display: "grid",
+                        placeItems: "center",
+                        background:
+                          "linear-gradient(150deg, rgba(99,102,241,0.18), rgba(139,92,246,0.12))",
+                        border: "1px solid rgba(99,102,241,0.26)",
+                        animation:
+                          "fdAvatarPop .9s cubic-bezier(.16,.9,.3,1) both",
+                      }}
+                    >
+                      <FolderOpenIcon
+                        sx={{ fontSize: 34, color: "primary.main" }}
+                      />
+                    </Box>
+                    <Typography
+                      sx={{ fontSize: 14.5, fontWeight: 700, marginTop: 0.5 }}
+                    >
+                      {search ? "没有找到匹配的文件" : "这里是空的"}
                     </Typography>
-                  </Centered>
+                    <Typography
+                      variant="body2"
+                      sx={{ fontSize: 12.5, color: "text.secondary", maxWidth: 270 }}
+                    >
+                      {search
+                        ? "换个关键词试试，或者清空搜索框看看全部文件。"
+                        : "把文件拖进来就能上传，也可以点下面的按钮开始。"}
+                    </Typography>
+                    <Box sx={{ display: "flex", gap: 1, marginTop: 1 }}>
+                      <Button
+                        variant="contained"
+                        size="small"
+                        startIcon={<CloudUploadIcon />}
+                        onClick={() => setShowUploadDrawer(true)}
+                        sx={{ borderRadius: 999, fontSize: 12.5 }}
+                      >
+                        上传文件
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => setCreateFolderOpen(true)}
+                        sx={{ borderRadius: 999, fontSize: 12.5 }}
+                      >
+                        新建文件夹
+                      </Button>
+                    </Box>
+                  </Box>
                 }
               />
+            )}
+            </>
             )}
           </>
         )}
