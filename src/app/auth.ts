@@ -186,6 +186,26 @@ export async function signedDownloadUrl(
   return `/webdav/${encodeKey(key)}?${params}`;
 }
 
+/**
+ * 分享页链接：/s?p=路径&exp=过期&sig=签名
+ * 收件人打开是一个漂亮的下载/预览页，不用登录。
+ */
+export async function signedShareUrl(
+  key: string,
+  options?: { ttlSeconds?: number }
+) {
+  const cred = getCred();
+  if (!cred) throw new Error("登录状态已失效，请重新登录");
+  const exp = Math.floor(Date.now() / 1000) + (options?.ttlSeconds ?? 7 * 86400);
+  const sig = await signToken(cred.p, key, exp);
+  const params = new URLSearchParams({
+    p: key,
+    exp: String(exp),
+    sig,
+  });
+  return `/s?${params.toString()}`;
+}
+
 /** 原生下载：交给浏览器流式写入磁盘，大文件也不会占用内存 */
 export async function downloadFile(key: string, filename?: string) {
   const url = await signedDownloadUrl(key, { download: true });

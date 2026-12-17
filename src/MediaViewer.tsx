@@ -15,7 +15,7 @@ import {
 } from "@mui/icons-material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { downloadFile, signedDownloadUrl } from "./app/auth";
+import { downloadFile, signedDownloadUrl, signedShareUrl } from "./app/auth";
 
 const VIDEO_EXT = ["mp4", "webm", "ogv", "mov", "m4v"];
 const AUDIO_EXT = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus"];
@@ -222,7 +222,7 @@ export default function MediaViewer() {
             sx={{ color: "rgba(255,255,255,0.8)" }}
             onClick={async () => {
               try {
-                const path = await signedDownloadUrl(current.key, {
+                const path = await signedShareUrl(current.key, {
                   ttlSeconds: 7 * 24 * 3600,
                 });
                 const link = new URL(path, window.location.href).toString();

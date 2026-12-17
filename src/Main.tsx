@@ -43,7 +43,7 @@ import TrashView from "./TrashView";
 import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
 import FileDetailDialog from "./FileDetailDialog";
-import { downloadFile, openFile, signedDownloadUrl } from "./app/auth";
+import { downloadFile, openFile, signedShareUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
 import { humanReadableSize } from "./app/utils";
@@ -723,11 +723,11 @@ function Main({
     return () => window.removeEventListener("keydown", onKey);
   }, [selecting, section, visibleFiles, goUp]);
 
-  // 分享：给一个带签名、7 天内有效的直链，别人不用登录也能看/下载
+  // 分享：一个 7 天有效的分享页，对方不用登录就能预览/下载
   const handleShare = useCallback(
     async (file: FileItem) => {
       try {
-        const path = await signedDownloadUrl(file.key, {
+        const path = await signedShareUrl(file.key, {
           ttlSeconds: 7 * 24 * 3600,
         });
         const url = new URL(path, window.location.href).toString();
