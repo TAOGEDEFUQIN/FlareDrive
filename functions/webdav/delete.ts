@@ -25,7 +25,15 @@ export async function handleRequestDelete({
       return new Response(null, { status: 204 });
   }
 
-  const children = listAll(bucket, path === "" ? undefined : `${path}/`);
+  // 彻底删除回收站里的文件夹时，子对象也在内部目录下，需要一起删掉
+  const includeInternal = (path ?? "").startsWith("_$flaredrive$/");
+  // 删文件夹要连子孙对象一起删，否则深层文件会变成看不见的孤儿占用空间
+  const children = listAll(
+    bucket,
+    path === "" ? undefined : `${path}/`,
+    path !== "",
+    includeInternal
+  );
   for await (const child of children) {
     await bucket.delete(child.key);
   }

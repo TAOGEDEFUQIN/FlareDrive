@@ -83,7 +83,8 @@ export function parseBucketPath(context: any): [R2Bucket, string] {
 export async function* listAll(
   bucket: R2Bucket,
   prefix?: string,
-  isRecursive: boolean = false
+  isRecursive: boolean = false,
+  includeInternal: boolean = false
 ) {
   let cursor: string | undefined = undefined;
   do {
@@ -96,7 +97,8 @@ export async function* listAll(
     });
 
     for await (const obj of r2Objects.objects)
-      if (!obj.key.startsWith("_$flaredrive$/")) yield obj;
+      // 回收站等内部对象要能被“移出/彻底删除”，调用方按需放开过滤
+      if (includeInternal || !obj.key.startsWith("_$flaredrive$/")) yield obj;
 
     if (r2Objects.truncated) cursor = r2Objects.cursor;
   } while (r2Objects.truncated);

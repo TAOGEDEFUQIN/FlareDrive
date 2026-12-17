@@ -58,7 +58,9 @@ export async function handleRequestCopy({
         };
         const limit = pLimit(5);
         const promises = [];
-        for await (const object of listAll(bucket, prefix, true)) {
+        // 从回收站还原（源在内部目录）时，子对象也在内部目录，不能过滤掉
+        const includeInternal = prefix.startsWith("_$flaredrive$/");
+        for await (const object of listAll(bucket, prefix, true, includeInternal)) {
           promises.push(limit(() => copy(object)));
         }
         await Promise.all(promises);

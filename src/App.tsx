@@ -353,6 +353,16 @@ function App() {
                 filter: "blur(8px)",
               },
             },
+            /* 骨架屏流光 */
+            "@keyframes fdShimmer": {
+              "0%": { backgroundPosition: "180% 0" },
+              "100%": { backgroundPosition: "-60% 0" },
+            },
+            /* 存储占比条从左长出来 */
+            "@keyframes fdBarGrow": {
+              "0%": { transform: "scaleX(0)" },
+              "100%": { transform: "scaleX(1)" },
+            },
             ".fd-greet": {
               position: "relative",
               overflow: "hidden",

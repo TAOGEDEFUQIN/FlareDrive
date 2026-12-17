@@ -31,9 +31,34 @@ import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
 import { mediaKindOf, openMediaViewer } from "./MediaViewer";
 import { NameDialog, ConfirmDialog, MoveFolderDialog, FolderOption } from "./Dialogs";
+import SectionNav, { Section } from "./SectionNav";
+import LibraryView from "./LibraryView";
+import TrashView from "./TrashView";
+import StorageView from "./StorageView";
+import FileGridSkeleton from "./FileGridSkeleton";
 import { downloadFile, openFile } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
+import {
+  LIBRARY_EVENT,
+  LibraryEntry,
+  forgetEverywhere,
+  pushRecent,
+  readRecent,
+  readStars,
+  removeRecent,
+  toggleStar,
+} from "./app/library";
+import {
+  TRASH_EVENT,
+  TrashEntry,
+  emptyTrash,
+  listTrash,
+  moveToTrash,
+  purgeEntry,
+  restoreEntry,
+  sweepExpired,
+} from "./app/trash";
 import {
   useDownloadEnqueue,
   useTransferQueue,
@@ -219,6 +244,27 @@ function Main({
   const [exitPrompt, setExitPrompt] = useState(false);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<Section>(() => {
+    try {
+      const saved = localStorage.getItem("flaredrive.section");
+      if (
+        saved === "recent" ||
+        saved === "stars" ||
+        saved === "trash" ||
+        saved === "storage" ||
+        saved === "files"
+      )
+        return saved;
+    } catch {
+      /* ignore */
+    }
+    return "files";
+  });
+  const [recent, setRecent] = useState<LibraryEntry[]>(() => readRecent());
+  const [stars, setStars] = useState<LibraryEntry[]>(() => readStars());
+  const [trash, setTrash] = useState<TrashEntry[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashBusy, setTrashBusy] = useState<string | null>(null);
   const [showUploadDrawer, setShowUploadDrawer] = useState(false);
   const [showTextPadDrawer, setShowTextPadDrawer] = useState(false);
   const [lastUploadKey, setLastUploadKey] = useState<string | null>(null);
@@ -385,6 +431,54 @@ function Main({
       window.removeEventListener("flaredrive:create-folder", openCreateFolder);
   }, []);
 
+  // 分区选择记住，下次打开直接回到上次的页面
+  useEffect(() => {
+    try {
+      localStorage.setItem("flaredrive.section", section);
+    } catch {
+      /* ignore */
+    }
+  }, [section]);
+
+  // 最近 / 收藏 / 回收站的数据变了就同步一次
+  useEffect(() => {
+    const sync = () => {
+      setRecent(readRecent());
+      setStars(readStars());
+    };
+    sync();
+    window.addEventListener(LIBRARY_EVENT, sync);
+    window.addEventListener(TRASH_EVENT, sync);
+    return () => {
+      window.removeEventListener(LIBRARY_EVENT, sync);
+      window.removeEventListener(TRASH_EVENT, sync);
+    };
+  }, []);
+
+  const refreshTrash = useCallback(async (sweep = false) => {
+    setTrashLoading(true);
+    try {
+      if (sweep) {
+        try {
+          await sweepExpired();
+        } catch {
+          /* 自动清理失败不影响浏览 */
+        }
+      }
+      setTrash(await listTrash());
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [onError]);
+
+  // 打开回收站时才拉数据，进来顺手清掉过期的
+  useEffect(() => {
+    if (section !== "trash") return;
+    refreshTrash(true);
+  }, [section, refreshTrash]);
+
   useEffect(() => {
     if (!transferQueue.length) return;
     const lastFile = transferQueue[transferQueue.length - 1];
@@ -498,6 +592,7 @@ function Main({
         navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
         return;
       }
+      pushRecent(file);
       // 视频 / 音频 / 图片走站内播放器，其它类型仍交给浏览器
       if (mediaKindOf(file.key)) {
         const at = mediaItems.findIndex((item) => item.key === file.key);
@@ -507,6 +602,61 @@ function Main({
       openFile(file.key).catch(onError);
     },
     [navigate, onError, mediaItems]
+  );
+
+  /** 从「最近 / 收藏」里打开：可能已经不在当前目录，单独播放 */
+  const openLibraryItem = useCallback(
+    (file: FileItem) => {
+      if (isDirectory(file)) {
+        setSection("files");
+        navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
+        return;
+      }
+      pushRecent(file);
+      const kind = mediaKindOf(file.key);
+      if (kind) {
+        openMediaViewer(
+          [{ key: file.key, name: extractFilename(file.key), kind }],
+          0
+        );
+        return;
+      }
+      openFile(file.key).catch(onError);
+    },
+    [navigate, onError]
+  );
+
+  /** 收藏项定位到它所在的文件夹 */
+  const revealItem = useCallback(
+    (file: FileItem) => {
+      if (isDirectory(file)) {
+        setSection("files");
+        navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
+        return;
+      }
+      const parent = parentOf(file.key);
+      setSection("files");
+      if (parent === cwdRef.current) {
+        setLoading(true);
+        fetchPath(parent)
+          .then((next) => setFiles(next))
+          .catch(onError)
+          .finally(() => setLoading(false));
+        return;
+      }
+      navigate(parent);
+    },
+    [navigate, onError]
+  );
+
+  const handleToggleStar = useCallback((file: FileItem) => {
+    toggleStar(file);
+    setStars(readStars());
+  }, []);
+
+  const starredKeys = useMemo(
+    () => new Set(stars.map((entry) => entry.file.key)),
+    [stars]
   );
 
   const handleShare = useCallback((file: FileItem) => {
@@ -545,16 +695,56 @@ function Main({
     if (!deleteTarget || deleteBusy) return;
     setDeleteBusy(true);
     try {
-      const response = await fetch(`/webdav/${encodeKey(deleteTarget.key)}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) throw new Error(`删除失败：HTTP ${response.status}`);
+      await moveToTrash(deleteTarget);
       setDeleteTarget(null);
       fetchFiles();
+      refreshTrash();
     } catch (error) {
       onError(error as Error);
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const handleRestore = async (entry: TrashEntry) => {
+    if (trashBusy) return;
+    setTrashBusy(entry.id);
+    try {
+      await restoreEntry(entry);
+      await refreshTrash();
+      fetchFiles();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setTrashBusy(null);
+    }
+  };
+
+  const handlePurge = async (entry: TrashEntry) => {
+    if (trashBusy) return;
+    setTrashBusy(entry.id);
+    try {
+      await purgeEntry(entry);
+      forgetEverywhere(entry.originalKey);
+      await refreshTrash();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setTrashBusy(null);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    if (trashBusy) return;
+    setTrashBusy("all");
+    try {
+      trash.forEach((entry) => forgetEverywhere(entry.originalKey));
+      await emptyTrash();
+      await refreshTrash();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setTrashBusy(null);
     }
   };
 
@@ -693,62 +883,124 @@ function Main({
         );
       }}
     >
-      <PathBreadcrumb
-        path={cwd}
-        onCwdChange={navigate}
-        onBack={goUp}
-        onDropFile={handleDropOnBreadcrumb}
+      <SectionNav
+        value={section}
+        onChange={(next) => {
+          if (next === section) return;
+          runWithExit(() => setSection(next));
+        }}
+        badge={{ trash: trash.length, stars: stars.length }}
       />
+
+      {section === "files" && (
+        <PathBreadcrumb
+          path={cwd}
+          onCwdChange={navigate}
+          onBack={goUp}
+          onDropFile={handleDropOnBreadcrumb}
+        />
+      )}
 
       <Box
         data-fd="grid"
         className={leaving ? "fd-leave" : undefined}
         sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}
       >
-        {sort === "custom" && !loading && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: "block", margin: "0 6px 10px" }}
-          >
-            拖动卡片可调整顺序；把文件或文件夹拖到另一个文件夹上即可移入，拖到上方路径可移回上层。
-          </Typography>
+        {section === "files" && (
+          <>
+            {sort === "custom" && !loading && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: "block", margin: "0 6px 10px" }}
+              >
+                拖动卡片可调整顺序；把文件或文件夹拖到另一个文件夹上即可移入，拖到上方路径可移回上层。
+              </Typography>
+            )}
+            {loading ? (
+              <FileGridSkeleton view={view} />
+            ) : (
+              <FileGrid
+                files={visibleFiles}
+                view={view}
+                starredKeys={starredKeys}
+                onToggleStar={handleToggleStar}
+                onOpen={handleOpen}
+                onRename={setRenameTarget}
+                onDelete={setDeleteTarget}
+                onDownload={(file) => {
+                  handleDownload(file);
+                }}
+                onShare={handleShare}
+                onMoveInto={handleMoveInto}
+                onReorder={handleReorder}
+                onMoveTo={openMoveDialog}
+                onDropDir={(file, dir) => runMove(file, dir)}
+                emptyMessage={
+                  <Centered>
+                    <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />
+                    <Typography variant="body2">
+                      {search
+                        ? "没有匹配的文件"
+                        : "这里还空空的，点右下角按钮上传文件"}
+                    </Typography>
+                  </Centered>
+                }
+              />
+            )}
+          </>
         )}
-        {loading ? (
-          <Centered>
-            <CircularProgress />
-          </Centered>
-        ) : (
-          <FileGrid
-            files={visibleFiles}
-            view={view}
-            onOpen={handleOpen}
-            onRename={setRenameTarget}
-            onDelete={setDeleteTarget}
-            onDownload={(file) => {
-              handleDownload(file);
+
+        {section === "recent" && (
+          <LibraryView
+            entries={recent}
+            starredKeys={starredKeys}
+            onOpen={openLibraryItem}
+            onDownload={handleDownload}
+            onStar={handleToggleStar}
+            onReveal={revealItem}
+            onRemove={(file) => {
+              removeRecent(file.key);
+              setRecent(readRecent());
             }}
-            onShare={handleShare}
-            onMoveInto={handleMoveInto}
-            onReorder={handleReorder}
-            onMoveTo={openMoveDialog}
-            onDropDir={(file, dir) => runMove(file, dir)}
-            emptyMessage={
-              <Centered>
-                <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />
-                <Typography variant="body2">
-                  {search ? "没有匹配的文件" : "这里还空空的，点右下角按钮上传文件"}
-                </Typography>
-              </Centered>
-            }
+            emptyTitle="还没有最近打开的文件"
+            emptyHint="看过的图片、视频和文档会自动出现在这里，方便接着看。"
+            groupByDay
           />
         )}
+
+        {section === "stars" && (
+          <LibraryView
+            entries={stars}
+            starredKeys={starredKeys}
+            onOpen={openLibraryItem}
+            onDownload={handleDownload}
+            onStar={handleToggleStar}
+            onReveal={revealItem}
+            emptyTitle="还没有收藏"
+            emptyHint="在文件卡片上点一下星星，常用的文件就能固定在这里。"
+          />
+        )}
+
+        {section === "trash" && (
+          <TrashView
+            entries={trash}
+            loading={trashLoading}
+            busyId={trashBusy}
+            onRestore={handleRestore}
+            onPurge={handlePurge}
+            onEmpty={handleEmptyTrash}
+          />
+        )}
+
+        {section === "storage" && <StorageView />}
       </Box>
 
-      <Button
-        variant="contained"
-        startIcon={<NoteAddIcon />}
-        sx={{
+      {section === "files" && (
+        <Button
+          variant="contained"
+          startIcon={<NoteAddIcon />}
+          sx={{
           position: "fixed",
           bottom: 92,
           right: 24,
@@ -766,8 +1018,11 @@ function Main({
       >
         记事本
       </Button>
+      )}
 
-      <UploadFab onClick={() => setShowUploadDrawer(true)} />
+      {section === "files" && (
+        <UploadFab onClick={() => setShowUploadDrawer(true)} />
+      )}
 
       {dragging && (
         <Box
@@ -836,13 +1091,15 @@ function Main({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="确认删除"
+        title="移到回收站"
         danger
-        confirmText="永久删除"
+        confirmText="移到回收站"
         busy={deleteBusy}
         description={
           deleteTarget
-            ? `将永久删除：\n${extractFilename(deleteTarget.key)}\n\n删除后无法恢复。`
+            ? `将移动到回收站：\n${extractFilename(deleteTarget.key)}\n\n${
+                isDirectory(deleteTarget) ? "里面的文件" : "它"
+              }会一起进去，30 天内都能还原。`
             : undefined
         }
         onClose={() => setDeleteTarget(null)}

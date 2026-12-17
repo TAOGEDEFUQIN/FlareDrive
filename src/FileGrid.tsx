@@ -15,6 +15,8 @@ import {
   DriveFileMoveOutlined as MoveIcon,
   FolderOpen as FolderOpenIcon,
   Share as ShareIcon,
+  Star as StarIcon,
+  StarBorder as StarBorderIcon,
 } from "@mui/icons-material";
 
 import MimeIcon, { MimeKind } from "./MimeIcon";
@@ -205,6 +207,8 @@ function FileGrid({
   onMoveTo,
   onDropDir,
   emptyMessage,
+  starredKeys,
+  onToggleStar,
 }: {
   files: FileItem[];
   view: "grid" | "list";
@@ -218,6 +222,8 @@ function FileGrid({
   onMoveTo: (file: FileItem) => void;
   onDropDir: (dragged: FileItem, dir: string) => void;
   emptyMessage?: React.ReactNode;
+  starredKeys?: Set<string>;
+  onToggleStar?: (file: FileItem) => void;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
@@ -443,6 +449,38 @@ function FileGrid({
         {files.map((file) => {
           const preview = thumbUrl(file);
           const accent = accentOf(file);
+          const starred = Boolean(starredKeys?.has(file.key));
+          const starButton = onToggleStar ? (
+            <IconButton
+              size="small"
+              aria-label={starred ? "取消收藏" : "收藏"}
+              className="fd-star"
+              onClick={(event) => {
+                event.stopPropagation();
+                event.preventDefault();
+                onToggleStar(file);
+              }}
+              sx={{
+                position: "absolute",
+                bottom: 4,
+                right: 4,
+                zIndex: 2,
+                padding: "3px",
+                color: starred ? "#f59e0b" : "rgba(120,125,150,0.55)",
+                transition: "transform .22s cubic-bezier(.16,.9,.3,1), color .22s",
+                "&:hover": {
+                  transform: "scale(1.16)",
+                  backgroundColor: "rgba(245,158,11,0.14)",
+                },
+              }}
+            >
+              {starred ? (
+                <StarIcon sx={{ fontSize: 17 }} />
+              ) : (
+                <StarBorderIcon sx={{ fontSize: 17 }} />
+              )}
+            </IconButton>
+          ) : null;
           const isOrigin = drag?.key === file.key;
           const isTarget = Boolean(drag) && drag?.overKey === file.key && !isOrigin;
           const dropInto = isTarget && isDirectory(file);
@@ -594,6 +632,27 @@ function FileGrid({
                 >
                   {formatTime(file.uploaded)}
                 </Typography>
+                {onToggleStar && (
+                  <IconButton
+                    size="small"
+                    aria-label={starred ? "取消收藏" : "收藏"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleStar(file);
+                    }}
+                    sx={{
+                      color: starred ? "#f59e0b" : "rgba(120,125,150,0.5)",
+                      transition: "transform .22s cubic-bezier(.16,.9,.3,1)",
+                      "&:hover": { transform: "scale(1.14)" },
+                    }}
+                  >
+                    {starred ? (
+                      <StarIcon fontSize="small" />
+                    ) : (
+                      <StarBorderIcon fontSize="small" />
+                    )}
+                  </IconButton>
+                )}
                 <Box className="fd-quick" sx={{ ...quickSx, position: "static", opacity: 1, transform: "none" }}>
                   <QuickActions
                     file={file}
@@ -618,6 +677,9 @@ function FileGrid({
               sx={{
                 ...commonSx,
                 ...dragStateSx,
+                ...(starred
+                  ? { borderColor: "rgba(245,158,11,0.42)" }
+                  : null),
                 borderRadius: { xs: "14px", sm: "18px" },
                 padding: { xs: "10px", sm: "14px" },
                 minHeight: { xs: 106, sm: 132 },
@@ -629,6 +691,7 @@ function FileGrid({
                 touchAction: "pan-y",
               }}
             >
+              {starButton}
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>
                 <Box
                   sx={{
@@ -662,7 +725,7 @@ function FileGrid({
                 </Box>
               </Box>
 
-              <Box sx={{ minWidth: 0 }}>
+              <Box sx={{ minWidth: 0, paddingRight: "20px" }}>
                 <Typography
                   sx={{
                     fontSize: { xs: 12.8, sm: 14 },
@@ -722,6 +785,21 @@ function FileGrid({
             }}
           >
             <FolderOpenIcon fontSize="small" /> 打开
+          </MenuItem>
+        )}
+        {onToggleStar && menuFile && (
+          <MenuItem
+            onClick={() => {
+              onToggleStar(menuFile);
+              closeMenu();
+            }}
+          >
+            {starredKeys?.has(menuFile.key) ? (
+              <StarIcon fontSize="small" sx={{ color: "#f59e0b" }} />
+            ) : (
+              <StarBorderIcon fontSize="small" />
+            )}
+            {starredKeys?.has(menuFile.key) ? "取消收藏" : "收藏"}
           </MenuItem>
         )}
         <MenuItem
