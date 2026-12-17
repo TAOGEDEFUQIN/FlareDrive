@@ -11,6 +11,7 @@ import {
   List,
   ListItem,
   ListItemText,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -171,6 +172,7 @@ function ProgressDialog({
   const [tab, setTab] = useState(1);
   const transferQueue: TransferTask[] = useTransferQueue();
   const { clearFinished } = useTransferActions();
+  const [hint, setHint] = useState("");
   const { partMB, concurrency } = uploadTuning();
   const { concurrency: dlConcurrency } = downloadTuning();
 
@@ -182,6 +184,7 @@ function ProgressDialog({
   }, [tab, transferQueue]);
 
   return (
+    <>
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>传输任务</DialogTitle>
       <Tabs
@@ -209,17 +212,24 @@ function ProgressDialog({
       )}
       <Box sx={{ px: 3, pb: 2 }}>
         <Box sx={{ display: "flex", justifyContent: "center", mb: 1.2 }}>
-          <Button
-            size="small"
-            disabled={
-              !transferQueue.some((task) =>
-                ["completed", "failed", "canceled"].includes(task.status)
-              )
-            }
-            onClick={clearFinished}
-          >
-            清空结束项
-          </Button>
+          <Tooltip title="只清掉列表里的「已完成 / 失败 / 已取消」记录，不会删除网盘里的文件">
+            <Button
+              size="small"
+              onClick={() => {
+                const finished = transferQueue.filter((task) =>
+                  ["completed", "failed", "canceled"].includes(task.status)
+                );
+                if (finished.length === 0) {
+                  setHint("没有可清理的结束记录（正在传的任务不会被清掉）");
+                  return;
+                }
+                clearFinished();
+                setHint(`已清空 ${finished.length} 条结束记录，网盘文件不受影响`);
+              }}
+            >
+              清空结束项
+            </Button>
+          </Tooltip>
         </Box>
         <Alert severity="info" icon={false} sx={{ py: 0.2 }}>
           <Typography variant="caption">
@@ -230,6 +240,14 @@ function ProgressDialog({
         </Alert>
       </Box>
     </Dialog>
+    <Snackbar
+      open={Boolean(hint)}
+      autoHideDuration={2600}
+      onClose={() => setHint("")}
+      message={hint}
+      anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+    />
+    </>
   );
 }
 
