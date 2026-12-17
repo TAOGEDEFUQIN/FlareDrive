@@ -168,7 +168,25 @@ export const BUCKET_TINT: Record<
   { light: [string, string, string, string, string]; dark: [string, string, string, string, string] }
 > = {
   // [左上、右上、底部、线性起、线性止]
+  // 凌晨：天没亮，压到最暗的蓝紫
   dawn: {
+    light: [
+      "rgba(148,163,240,0.4)",
+      "rgba(180,160,240,0.35)",
+      "rgba(120,160,220,0.3)",
+      "#eeeefb",
+      "#e6e6f6",
+    ],
+    dark: [
+      "rgba(54,52,120,0.5)",
+      "rgba(76,48,120,0.42)",
+      "rgba(20,52,86,0.5)",
+      "#080a14",
+      "#06070f",
+    ],
+  },
+  // 早上：日出前后的暖光
+  morning: {
     light: [
       "rgba(255,196,150,0.55)",
       "rgba(255,170,200,0.45)",
@@ -182,22 +200,6 @@ export const BUCKET_TINT: Record<
       "rgba(74,54,84,0.55)",
       "#1a1420",
       "#120e18",
-    ],
-  },
-  morning: {
-    light: [
-      "rgba(147,197,253,0.55)",
-      "rgba(167,243,208,0.45)",
-      "rgba(186,230,253,0.4)",
-      "#f3f8ff",
-      "#e8f2ff",
-    ],
-    dark: [
-      "rgba(46,86,140,0.55)",
-      "rgba(36,104,96,0.45)",
-      "rgba(32,64,110,0.55)",
-      "#0c1220",
-      "#0a0f1a",
     ],
   },
   noon: {
@@ -264,22 +266,6 @@ export const BUCKET_TINT: Record<
       "#0a0c18",
     ],
   },
-  deepNight: {
-    light: [
-      "rgba(148,163,240,0.4)",
-      "rgba(180,160,240,0.35)",
-      "rgba(120,160,220,0.3)",
-      "#eeeefb",
-      "#e6e6f6",
-    ],
-    dark: [
-      "rgba(54,52,120,0.5)",
-      "rgba(76,48,120,0.42)",
-      "rgba(20,52,86,0.5)",
-      "#080a14",
-      "#06070f",
-    ],
-  },
 };
 
 /** 天气对底色的压色层 */
@@ -324,6 +310,7 @@ export function sceneBackground(mode: ThemeMode, scene: Scene) {
 export function pageBackground(mode: ThemeMode, scene?: Scene) {
   return sceneBackground(mode, scene ?? { bucket: "afternoon", weather: null });
 }
+
 
 
 

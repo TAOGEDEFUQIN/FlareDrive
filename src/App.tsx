@@ -24,7 +24,7 @@ import {
   readNickname,
   writeNickname,
 } from "./app/persona";
-import { WeatherInfo, fetchWeather } from "./app/weather";
+import { WeatherInfo, fetchWeather, sunOf } from "./app/weather";
 import { loadRemoteNickname, saveRemoteNickname } from "./app/profile";
 import { buildTheme, pageBackground, Scene, ThemeMode } from "./theme";
 
@@ -174,16 +174,27 @@ function App() {
   // 用户没手动切过主题时，跟随时间自动切明暗（入夜转深色、天亮转浅色）
   useEffect(() => {
     if (manualTheme) return;
-    setMode(prefersDark() ? "dark" : "light");
-  }, [bucket, manualTheme]);
+    const now = new Date();
+    setMode(
+      prefersDark(now, { sun: sunOf(weather), timeZone: weather?.timeZone })
+        ? "dark"
+        : "light"
+    );
+  }, [bucket, manualTheme, weather]);
 
   // 每 60 秒刷新一次时段，跨过整点/日出日落时背景与问候会跟着变
   useEffect(() => {
-    const tick = () => setBucket(bucketOf());
+    const tick = () =>
+      setBucket(
+        bucketOf(new Date(), {
+          sun: sunOf(weather),
+          timeZone: weather?.timeZone,
+        })
+      );
     tick();
     const timer = window.setInterval(tick, 60000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [weather]);
 
   // 天气：定位失败就按默认城市取，取不到就只用时间决定背景
   useEffect(() => {
@@ -486,3 +497,4 @@ function App() {
 }
 
 export default App;
+

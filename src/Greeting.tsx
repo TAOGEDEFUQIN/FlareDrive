@@ -18,13 +18,12 @@ const KIND_TIP: Record<WeatherKind, string> = {
 const CLEAR_NIGHT_TIP = "夜空很干净，出门记得添件衣服";
 
 const BUCKET_TIP: Record<DayBucket, string> = {
-  dawn: "天刚亮，一切慢慢来",
+  dawn: "天还没亮，忙完早点休息",
   morning: "新的一天，先理一理手头的活儿",
   noon: "中午了，先吃点东西再忙",
   afternoon: "下午容易犯困，喝口水再继续",
   dusk: "天色暗下来了，忙完早点收工",
   night: "夜里安静，适合慢慢整理文件",
-  deepNight: "已经很晚了，早点休息",
 };
 
 /** 顶部依次弹出的两条问候：先「问候 + 昵称」，再「天气 + 今天的日期」 */
@@ -151,13 +150,12 @@ export default function Greeting({
 /** 背景里缓慢漂移的光斑，随时间段与天气换色 */
 export function Ambient({ bucket }: { bucket: DayBucket }) {
   const colors: Record<DayBucket, [string, string]> = {
-    dawn: ["rgba(255,183,140,0.5)", "rgba(255,157,196,0.42)"],
+    dawn: ["rgba(88,86,180,0.34)", "rgba(120,80,170,0.28)"],
     morning: ["rgba(129,190,255,0.45)", "rgba(134,239,190,0.38)"],
     noon: ["rgba(96,205,255,0.42)", "rgba(125,211,252,0.4)"],
     afternoon: ["rgba(255,214,120,0.4)", "rgba(186,160,255,0.4)"],
     dusk: ["rgba(255,150,160,0.42)", "rgba(180,150,255,0.42)"],
     night: ["rgba(120,118,229,0.4)", "rgba(160,110,220,0.32)"],
-    deepNight: ["rgba(88,86,180,0.34)", "rgba(120,80,170,0.28)"],
   };
   const [a, b] = colors[bucket] ?? colors.afternoon;
 
@@ -218,3 +216,4 @@ export function Ambient({ bucket }: { bucket: DayBucket }) {
     </Box>
   );
 }
+

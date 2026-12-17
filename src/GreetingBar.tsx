@@ -1,23 +1,52 @@
 import { Box, Typography } from "@mui/material";
 import { useMemo } from "react";
 import { BUCKET_GREETING, BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
-import { WEATHER_ICON, WeatherInfo, WeatherKind } from "./app/weather";
+import { WEATHER_ICON, WeatherInfo, WeatherKind, sunOf } from "./app/weather";
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-const KIND_TIP: Record<WeatherKind, string> = {
-  clear: "天很透亮，出门晒晒太阳",
-  cloudy: "云有点厚，风还算温和",
-  overcast: "天色阴沉，屋里待着更舒服",
-  rain: "外面在下雨，出门记得带伞",
-  snow: "外面在飘雪，路上慢一点",
-  fog: "起雾了，出门当心脚下",
-  storm: "有雷雨，尽量别在外面久留",
-};
+/** 按天气 + 气温 + 时段给一句贴身的话，和天气读数连成一整句 */
+function adviceFor(
+  kind: WeatherKind,
+  temp: number | null,
+  isDay: boolean,
+  bucket: DayBucket
+): string {
+  const cold = temp !== null && temp <= 3;
+  const cool = temp !== null && temp > 3 && temp <= 11;
+  const warm = temp !== null && temp >= 24 && temp < 30;
+  const hot = temp !== null && temp >= 30;
+  const dark = bucket === "night" || bucket === "dawn";
 
-const CLEAR_NIGHT_TIP = "夜空很干净，出门记得添件衣服";
+  switch (kind) {
+    case "snow":
+      return cold ? "路面滑，裹厚点、走慢点" : "外面在飘雪，路上慢一点";
+    case "rain":
+      return cold || cool ? "又湿又冷，带伞再加件外套" : "出门记得带伞";
+    case "storm":
+      return "有雷雨，别在外面久留";
+    case "fog":
+      return "雾有点重，出门当心脚下";
+    case "overcast":
+      if (cold) return "天色沉、气温低，穿厚点再出门";
+      if (cool) return "云压得低，出门加件外套";
+      return dark ? "云层厚，今晚看不见星" : "天色沉，屋里待着更舒服";
+    case "cloudy":
+      if (cold) return "阴冷的天，出门多穿一件";
+      if (cool) return "云有点厚，风还算温和，记得加衣";
+      return hot ? "云里透光，注意补水" : "云有点厚，风还算温和";
+    case "clear":
+      if (!isDay) return cold ? "夜空很干净，就是冷，裹严实点" : "夜空很干净，出门添件衣服";
+      if (hot) return "日头很足，注意补水防晒";
+      if (cold) return "阳光好但很冷，别被太阳骗了";
+      if (warm) return "天很透亮，喝点水再忙";
+      return "天很透亮，适合出去走走";
+    default:
+      return BUCKET_HINT[bucket];
+  }
+}
 
-/** 常驻在页面左上角的问候：问候 + 昵称，下面一行是天气、提示与日期 */
+/** 常驻在页面左上角的问候：问候 + 昵称，下面一行把天气、气温、提醒与日期说成一句 */
 export default function GreetingBar({
   nickname,
   weather,
@@ -29,31 +58,40 @@ export default function GreetingBar({
 }) {
   const lines = useMemo(() => {
     const now = new Date();
-    const current = bucketOf(now);
+    const sun = sunOf(weather);
+    const timeZone = weather?.timeZone;
+    const current = bucketOf(now, { sun, timeZone });
     const greet = BUCKET_GREETING[current] ?? BUCKET_GREETING[bucket];
     const name = nickname.trim() || "朋友";
 
-    const date = `${now.getMonth() + 1}月${now.getDate()}日 ${
-      WEEK[now.getDay()]
+    const local = new Date(
+      now.toLocaleString("en-US", timeZone ? { timeZone } : undefined)
+    );
+    const clock = Number.isNaN(local.getTime()) ? now : local;
+    const date = `${clock.getMonth() + 1}月${clock.getDate()}日 ${
+      WEEK[clock.getDay()]
     }`;
 
-    let hint: string;
-    let weatherPart = "";
+    let body: string;
     if (weather?.ok) {
-      weatherPart = `${WEATHER_ICON[weather.kind]} ${weather.label}${
-        weather.temp !== null ? ` ${weather.temp}°C` : ""
-      } · `;
-      hint =
-        weather.kind === "clear" && !weather.isDay
-          ? CLEAR_NIGHT_TIP
-          : KIND_TIP[weather.kind] ?? BUCKET_HINT[current];
+      const icon = WEATHER_ICON[weather.kind];
+      const reading =
+        weather.temp !== null
+          ? `此刻${weather.label}，${weather.temp}°C`
+          : `此刻${weather.label}`;
+      body = `${icon} ${reading}，${adviceFor(
+        weather.kind,
+        weather.temp,
+        weather.isDay,
+        current
+      )} · ${date}`;
     } else {
-      hint = BUCKET_HINT[current];
+      body = `${BUCKET_HINT[current]} · ${date}`;
     }
 
     return {
       head: `${greet}，${name}`,
-      body: `${weatherPart}${hint} · ${date}`,
+      body,
       initial: name.slice(0, 1).toUpperCase(),
     };
   }, [nickname, weather, bucket]);
@@ -138,4 +176,3 @@ export default function GreetingBar({
     </Box>
   );
 }
-

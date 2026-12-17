@@ -1,3 +1,5 @@
+import type { SunTimes } from "./persona";
+
 export type WeatherKind =
   | "clear"
   | "cloudy"
@@ -14,6 +16,11 @@ export interface WeatherInfo {
   isDay: boolean;
   city?: string;
   ok: boolean;
+  /** 所在地区的 IANA 时区，例如 Asia/Shanghai */
+  timeZone?: string;
+  /** 当日日出、日落（当地时间的当天第几分钟） */
+  sunrise?: number;
+  sunset?: number;
 }
 
 export const WEATHER_ICON: Record<WeatherKind, string> = {
@@ -26,7 +33,7 @@ export const WEATHER_ICON: Record<WeatherKind, string> = {
   storm: "⛈️",
 };
 
-const CACHE_KEY = "flaredrive.weather.v1";
+const CACHE_KEY = "flaredrive.weather.v2";
 const CACHE_MS = 30 * 60 * 1000;
 /** 默认坐标：库尔勒 */
 const DEFAULT_COORDS = { lat: 41.76, lon: 86.15 };
@@ -110,16 +117,22 @@ export async function fetchWeather(): Promise<WeatherInfo | null> {
       lat.toFixed(3) +
       "&longitude=" +
       lon.toFixed(3) +
-      "&current=temperature_2m,weather_code,is_day&timezone=auto";
+      "&current=temperature_2m,weather_code,is_day" +
+      "&daily=sunrise,sunset&forecast_days=1&timezone=auto";
     const response = await fetch(url, {
       signal: AbortSignal.timeout(7000),
     });
     if (!response.ok) return null;
     const json = (await response.json()) as {
+      timezone?: string;
       current?: {
         temperature_2m?: number;
         weather_code?: number;
         is_day?: number;
+      };
+      daily?: {
+        sunrise?: string[];
+        sunset?: string[];
       };
     };
     const current = json?.current;
@@ -134,6 +147,9 @@ export async function fetchWeather(): Promise<WeatherInfo | null> {
           : null,
       isDay: Number(current.is_day) === 1,
       ok: true,
+      timeZone: json?.timezone,
+      sunrise: clockMinutes(json?.daily?.sunrise?.[0]),
+      sunset: clockMinutes(json?.daily?.sunset?.[0]),
     };
     writeCache(info);
     return info;
@@ -141,3 +157,24 @@ export async function fetchWeather(): Promise<WeatherInfo | null> {
     return null;
   }
 }
+
+/** "2026-12-17T09:52" → 592（当天第几分钟） */
+function clockMinutes(iso?: string): number | undefined {
+  if (!iso) return undefined;
+  const time = iso.split("T")[1];
+  if (!time) return undefined;
+  const [hour, minute] = time.split(":");
+  const h = Number(hour);
+  const m = Number(minute);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return undefined;
+  return h * 60 + m;
+}
+
+/** 从天气数据里取出该地区的日出日落，供时段划分使用 */
+export function sunOf(info: WeatherInfo | null): SunTimes | null {
+  if (!info?.ok || typeof info.sunrise !== "number" || typeof info.sunset !== "number") {
+    return null;
+  }
+  return { sunrise: info.sunrise, sunset: info.sunset };
+}
+
