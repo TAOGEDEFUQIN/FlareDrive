@@ -43,7 +43,8 @@ export async function fetchPath(path: string) {
         customMetadata: { thumbnail },
       } as FileItem;
     });
-  return items;
+  // 管理员配置之类的内部对象不在界面里显示
+  return items.filter((item) => !item.key.startsWith("_$flaredrive$/"));
 }
 
 const THUMBNAIL_SIZE = 144;
