@@ -22,6 +22,7 @@ import {
   LightMode as LightModeIcon,
   Logout as LogoutIcon,
   MoreHoriz as MoreHorizIcon,
+  Person as PersonIcon,
   Search as SearchIcon,
   Sort as SortIcon,
   SwapVert as SwapVertIcon,
@@ -63,6 +64,8 @@ function Header({
   transferCount,
   transferPercent,
   transferType,
+  nickname,
+  onRenameNickname,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -78,6 +81,8 @@ function Header({
   transferCount: number;
   transferPercent: number;
   transferType: "upload" | "download";
+  nickname: string;
+  onRenameNickname: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
   const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
@@ -122,6 +127,24 @@ function Header({
       >
         Flare Drive
       </Typography>
+
+      {nickname && (
+        <Typography
+          sx={{
+            display: { xs: "none", md: "block" },
+            whiteSpace: "nowrap",
+            fontSize: 12,
+            fontWeight: 600,
+            color: "text.secondary",
+            padding: "4px 10px",
+            borderRadius: 999,
+            border: "1px solid",
+            borderColor: "divider",
+          }}
+        >
+          {nickname}
+        </Typography>
+      )}
 
       <Box
         sx={{
@@ -275,6 +298,17 @@ function Header({
         open={Boolean(moreAnchor)}
         onClose={() => setMoreAnchor(null)}
       >
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            onRenameNickname();
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: "26px !important" }}>
+            <PersonIcon fontSize="small" />
+          </ListItemIcon>
+          修改昵称
+        </MenuItem>
         <MenuItem
           onClick={() => {
             setMoreAnchor(null);

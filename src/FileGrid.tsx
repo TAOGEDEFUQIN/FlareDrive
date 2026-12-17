@@ -391,7 +391,7 @@ function FileGrid({
 
   const commonSx = {
     position: "relative",
-    cursor: "pointer",
+    cursor: "default",
     userSelect: "none",
     border: "1px solid",
     borderColor: (theme: any) =>
@@ -514,6 +514,7 @@ function FileGrid({
                 key={file.key}
                 role="button"
                 tabIndex={0}
+                className="fd-grid-item"
                 {...pointerProps}
                 onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
                 onContextMenu={(e) => openMenu(e, file)}
@@ -525,9 +526,8 @@ function FileGrid({
                   gap: "12px",
                   padding: "10px 14px",
                   borderRadius: "14px",
-                  cursor: "grab",
+                  cursor: "default",
                   touchAction: "pan-y",
-                  "&:active": { cursor: "grabbing" },
                 }}
               >
                 <Box
@@ -608,6 +608,7 @@ function FileGrid({
               key={file.key}
               role="button"
               tabIndex={0}
+              className="fd-grid-item"
               {...pointerProps}
               onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
               onContextMenu={(e) => openMenu(e, file)}
@@ -621,9 +622,8 @@ function FileGrid({
                 flexDirection: "column",
                 justifyContent: "space-between",
                 gap: "12px",
-                cursor: "grab",
+                cursor: "default",
                 touchAction: "pan-y",
-                "&:active": { cursor: "grabbing" },
               }}
             >
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>

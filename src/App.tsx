@@ -6,12 +6,23 @@ import Header, { SortKey, ViewMode } from "./Header";
 import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
-import TransferStrip, { summarize } from "./TransferStrip";import {
+import TransferStrip, { summarize } from "./TransferStrip";
+import Greeting, { Ambient } from "./Greeting";
+import { NameDialog } from "./Dialogs";
+import {
   TransferQueueProvider,
   useTransferQueue,
 } from "./app/transferQueue";
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
-import { buildTheme, pageBackground, ThemeMode } from "./theme";
+import {
+  DayBucket,
+  bucketOf,
+  prefersDark,
+  readNickname,
+  writeNickname,
+} from "./app/persona";
+import { WeatherInfo, fetchWeather } from "./app/weather";
+import { buildTheme, pageBackground, Scene, ThemeMode } from "./theme";
 
 function readStored<T extends string>(key: string, fallback: T): T {
   try {
@@ -32,6 +43,8 @@ function Workspace({
   setSearch,
   onLogout,
   onError,
+  nickname,
+  onRenameNickname,
 }: {
   mode: ThemeMode;
   onToggleMode: () => void;
@@ -43,6 +56,8 @@ function Workspace({
   setSearch: (value: string) => void;
   onLogout: () => void;
   onError: (error: Error) => void;
+  nickname: string;
+  onRenameNickname: () => void;
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const tasks = useTransferQueue();
@@ -63,6 +78,8 @@ function Workspace({
   return (
     <Stack
       sx={{
+        position: "relative",
+        zIndex: 1,
         height: "100%",
         width: "100%",
         maxWidth: 1280,
@@ -88,6 +105,8 @@ function Workspace({
         transferCount={count}
         transferPercent={percent}
         transferType={transferType}
+        nickname={nickname}
+        onRenameNickname={onRenameNickname}
       />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
@@ -103,9 +122,7 @@ function App() {
   const [mode, setMode] = useState<ThemeMode>(() =>
     readStored<ThemeMode>(
       "flaredrive.theme",
-      window.matchMedia?.("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
+      prefersDark() ? "dark" : "light"
     )
   );
   const [authed, setAuthed] = useState(() => Boolean(getCred()));
@@ -118,6 +135,17 @@ function App() {
   );
   const [error, setError] = useState<Error | null>(null);
 
+  const [nickname, setNickname] = useState(() => readNickname());
+  const [weather, setWeather] = useState<WeatherInfo | null>(null);
+  const [bucket, setBucket] = useState<DayBucket>(() => bucketOf());
+  const [askName, setAskName] = useState(false);
+  const [nameBusy, setNameBusy] = useState(false);
+
+  const scene = useMemo<Scene>(
+    () => ({ bucket, weather: weather?.ok ? weather.kind : null }),
+    [bucket, weather]
+  );
+
   const theme = useMemo(() => buildTheme(mode), [mode]);
 
   useEffect(() => {
@@ -127,6 +155,31 @@ function App() {
       /* ignore */
     }
   }, [mode]);
+
+  // 每 60 秒刷新一次时段，跨过整点/日出日落时背景与问候会跟着变
+  useEffect(() => {
+    const tick = () => setBucket(bucketOf());
+    tick();
+    const timer = window.setInterval(tick, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // 天气：定位失败就按默认城市取，取不到就只用时间决定背景
+  useEffect(() => {
+    if (!authed) return;
+    let alive = true;
+    fetchWeather().then((info) => {
+      if (alive && info) setWeather(info);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authed]);
+
+  // 第一次进来先问名字
+  useEffect(() => {
+    if (authed && !readNickname()) setAskName(true);
+  }, [authed]);
 
   useEffect(() => {
     const onUnauthorized = () => setAuthed(false);
@@ -140,21 +193,64 @@ function App() {
     setAuthed(false);
   };
 
+  const saveNickname = (value: string) => {
+    const name = value.trim();
+    if (!name) return;
+    setNameBusy(true);
+    writeNickname(name);
+    setNickname(name);
+    setAskName(false);
+    setNameBusy(false);
+  };
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <GlobalStyles
         styles={[
-          pageBackground(mode),
+          pageBackground(mode, scene),
           {
+            /* 全局不用小手光标：文件、文件夹、按钮、链接一律默认箭头 */
+            "*:not(input):not(textarea):not(select):not([contenteditable='true'])":
+              { cursor: "default !important" },
+            "input, textarea, [contenteditable='true']": { cursor: "text" },
             "body.fd-pointer-drag": { cursor: "grabbing" },
             "body.fd-pointer-drag *": {
               cursor: "grabbing !important",
               userSelect: "none",
             },
+            /* 卡片逐个浮现 */
+            "@keyframes fdRise": {
+              "0%": { opacity: 0, transform: "translateY(12px) scale(0.985)" },
+              "100%": { opacity: 1, transform: "translateY(0) scale(1)" },
+            },
+            ".fd-grid-item": {
+              animation: "fdRise .42s cubic-bezier(.22,.68,.36,1) both",
+            },
+            ".fd-grid-item:nth-of-type(1)": { animationDelay: "0ms" },
+            ".fd-grid-item:nth-of-type(2)": { animationDelay: "35ms" },
+            ".fd-grid-item:nth-of-type(3)": { animationDelay: "70ms" },
+            ".fd-grid-item:nth-of-type(4)": { animationDelay: "105ms" },
+            ".fd-grid-item:nth-of-type(5)": { animationDelay: "140ms" },
+            ".fd-grid-item:nth-of-type(6)": { animationDelay: "175ms" },
+            ".fd-grid-item:nth-of-type(7)": { animationDelay: "210ms" },
+            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "245ms" },
+            "@keyframes fdBreathe": {
+              "0%,100%": { transform: "scale(1)", boxShadow: "0 18px 36px -16px rgba(99,102,241,0.85)" },
+              "50%": { transform: "scale(1.035)", boxShadow: "0 22px 44px -14px rgba(139,92,246,0.9)" },
+            },
+            ".MuiFab-root": {
+              animation: "fdBreathe 5.5s ease-in-out infinite",
+            },
+            "@media (prefers-reduced-motion: reduce)": {
+              ".fd-grid-item, .MuiFab-root, .MuiFab-root *": {
+                animation: "none !important",
+              },
+            },
           },
         ]}
       />
+      <Ambient bucket={bucket} />
       {!authed ? (
         <LoginDialog onSuccess={() => window.location.reload()} />
       ) : (
@@ -164,6 +260,8 @@ function App() {
             onToggleMode={() =>
               setMode((current) => (current === "dark" ? "light" : "dark"))
             }
+            nickname={nickname}
+            onRenameNickname={() => setAskName(true)}
             view={view}
             setView={(next) => {
               setView(next);
@@ -186,6 +284,19 @@ function App() {
             setSearch={setSearch}
             onLogout={handleLogout}
             onError={setError}
+          />
+          {nickname && !askName && (
+            <Greeting nickname={nickname} weather={weather} bucket={bucket} />
+          )}
+          <NameDialog
+            open={askName}
+            title={nickname ? "修改昵称" : "给自己起个名字"}
+            label="昵称"
+            defaultValue={nickname}
+            confirmText="保存"
+            busy={nameBusy}
+            onClose={() => setAskName(false)}
+            onSubmit={saveNickname}
           />
           <Snackbar
             autoHideDuration={5000}
