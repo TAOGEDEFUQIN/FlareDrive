@@ -52,7 +52,7 @@ export const BUCKET_HINT: Record<DayBucket, string> = {
   noon: "记得吃点东西再干活",
   afternoon: "下午茶时间，效率别透支",
   dusk: "忙完早点收工",
-  night: "夜间模式已就位",
+  night: "夜里安静，慢慢整理",
   deepNight: "已经很晚了，注意休息",
 };
 

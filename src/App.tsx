@@ -126,6 +126,9 @@ function App() {
     )
   );
   const [authed, setAuthed] = useState(() => Boolean(getCred()));
+  const [manualTheme, setManualTheme] = useState(
+    () => readStored<string>("flaredrive.theme.manual", "") === "1"
+  );
   const [search, setSearch] = useState("");
   const [view, setView] = useState<ViewMode>(() =>
     readStored<ViewMode>("flaredrive.view", "grid")
@@ -155,6 +158,12 @@ function App() {
       /* ignore */
     }
   }, [mode]);
+
+  // 用户没手动切过主题时，跟随时间自动切明暗（入夜转深色、天亮转浅色）
+  useEffect(() => {
+    if (manualTheme) return;
+    setMode(prefersDark() ? "dark" : "light");
+  }, [bucket, manualTheme]);
 
   // 每 60 秒刷新一次时段，跨过整点/日出日落时背景与问候会跟着变
   useEffect(() => {
@@ -257,9 +266,15 @@ function App() {
         <TransferQueueProvider>
           <Workspace
             mode={mode}
-            onToggleMode={() =>
-              setMode((current) => (current === "dark" ? "light" : "dark"))
-            }
+            onToggleMode={() => {
+              setManualTheme(true);
+              try {
+                localStorage.setItem("flaredrive.theme.manual", "1");
+              } catch {
+                /* ignore */
+              }
+              setMode((current) => (current === "dark" ? "light" : "dark"));
+            }}
             nickname={nickname}
             onRenameNickname={() => setAskName(true)}
             view={view}
