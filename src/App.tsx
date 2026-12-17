@@ -76,7 +76,18 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <GlobalStyles styles={pageBackground(mode)} />
+      <GlobalStyles
+        styles={[
+          pageBackground(mode),
+          {
+            "body.fd-pointer-drag": { cursor: "grabbing" },
+            "body.fd-pointer-drag *": {
+              cursor: "grabbing !important",
+              userSelect: "none",
+            },
+          },
+        ]}
+      />
       {!authed ? (
         <LoginDialog onSuccess={() => window.location.reload()} />
       ) : (

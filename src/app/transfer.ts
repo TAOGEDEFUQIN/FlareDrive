@@ -1,5 +1,3 @@
-import pLimit from "p-limit";
-
 import { encodeKey, FileItem } from "../FileGrid";
 import { signedDownloadUrl } from "./auth";
 import { TransferTask } from "./transferQueue";
@@ -112,15 +110,15 @@ export async function blobDigest(blob: Blob) {
 
 /**
  * 分片参数（可在控制台用 localStorage 临时调优，无需重新部署）
- *   localStorage.setItem("flaredrive.partMB", "16")   // 分片大小，单位 MB
- *   localStorage.setItem("flaredrive.concurrency", "8") // 并行分片数
+ *   localStorage.setItem("flaredrive.partMB", "8")        // 分片大小，单位 MB
+ *   localStorage.setItem("flaredrive.concurrency", "8")   // 并行分片上限
  *
- * 注意：Cloudflare Workers / Pages Functions 单个请求体上限为 100MB（付费版更高），
- * 所以分片不要超过 64MB。实测（1.3GB 级文件）16MB × 8 并发比 32MB × 4 更快：
- * 前者约 4.7MB/s，后者约 1.7MB/s，单块 100MB × 2 并发约 1.5MB/s。
+ * 注意：Cloudflare Workers / Pages Functions 单个请求体上限为 100MB，
+ * 分片不要超过 64MB。并发不是越大越好：连接开太多会互相挤压，
+ * 单条连接变慢后更容易超时，所以默认从较小的并发起步，成功后再逐步加上去。
  */
 const DEFAULT_PART_MB = 8;
-const DEFAULT_CONCURRENCY = 16;
+const DEFAULT_CONCURRENCY = 8;
 
 function readNumberSetting(key: string, fallback: number, min: number, max: number) {
   try {
@@ -140,11 +138,11 @@ export function uploadTuning() {
   return { partMB, concurrency, partSize: partMB * 1000 * 1000 };
 }
 
-/** 下载调优：单连接在这类跨境线路上很慢，实测 16 路并行约是单路的 4~5 倍 */
+/** 下载调优：单连接在这类跨境线路上很慢，多路并行才跑得起来 */
 export function downloadTuning() {
   const chunkMB = readNumberSetting("flaredrive.dlChunkMB", 4, 1, 32);
   const concurrency = Math.round(
-    readNumberSetting("flaredrive.dlConcurrency", 16, 1, 24)
+    readNumberSetting("flaredrive.dlConcurrency", 12, 1, 24)
   );
   return { chunkMB, concurrency, chunkSize: chunkMB * 1000 * 1000 };
 }
@@ -156,19 +154,28 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function xhrFetch(
-  url: RequestInfo | URL,
-  requestInit: RequestInit & {
-    onUploadProgress?: (progressEvent: ProgressEvent) => void;
-  }
-) {
+/** 指数退避 + 抖动，避免所有分片在同一时刻一起重试 */
+function backoffDelay(attempt: number, base = 600) {
+  return Math.min(8000, base * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4);
+}
+
+function asError(value: unknown): Error {
+  if (value instanceof Error) return value;
+  if (typeof value === "string") return new Error(value);
+  return new Error("网络异常（连接被中断或超时）");
+}
+
+interface XhrInit extends RequestInit {
+  timeout?: number;
+  onUploadProgress?: (progressEvent: ProgressEvent) => void;
+}
+
+function xhrFetch(url: RequestInfo | URL, requestInit: XhrInit) {
   return new Promise<Response>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = requestInit.onUploadProgress ?? null;
-    xhr.open(
-      requestInit.method ?? "GET",
-      url instanceof Request ? url.url : url
-    );
+    xhr.open(requestInit.method ?? "GET", url instanceof Request ? url.url : url);
+    if (requestInit.timeout) xhr.timeout = requestInit.timeout;
     const headers = new Headers(requestInit.headers);
     headers.forEach((value, key) => xhr.setRequestHeader(key, value));
     xhr.onload = () => {
@@ -176,20 +183,95 @@ function xhrFetch(
         .getAllResponseHeaders()
         .trim()
         .split("\r\n")
+        .filter(Boolean)
         .reduce((acc, header) => {
-          const [key, value] = header.split(": ");
+          const index = header.indexOf(":");
+          const key = header.slice(0, index).trim();
+          const value = header.slice(index + 1).trim();
           acc[key] = value;
           return acc;
         }, {} as Record<string, string>);
       resolve(new Response(xhr.responseText, { status: xhr.status, headers }));
     };
-    xhr.onerror = reject;
+    xhr.onerror = () => reject(new Error("网络中断（连接被重置），正在重试…"));
+    xhr.ontimeout = () => reject(new Error("请求超时，正在重试…"));
+    xhr.onabort = () => reject(new Error("请求已取消"));
     if (
       requestInit.body instanceof Blob ||
       typeof requestInit.body === "string"
     ) {
-      xhr.send(requestInit.body);
+      xhr.send(requestInit.body as XMLHttpRequestBodyInit);
+    } else {
+      xhr.send(null);
     }
+  });
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError")
+      throw new Error("请求超时，正在重试…");
+    throw asError(error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 动态并发池：从 start 开始，单块很快完成就 +1（最多 max），
+ * 失败就 -2（最低 min）。避免一上来开满导致线路拥塞、请求大面积超时。
+ */
+async function runPool<T>(
+  items: T[],
+  options: { start: number; max: number; min: number },
+  worker: (item: T) => Promise<void>
+) {
+  const max = Math.max(options.min, options.max);
+  let limit = Math.min(max, Math.max(options.min, Math.round(options.start)));
+  let next = 0;
+  let active = 0;
+  let settled = false;
+
+  return new Promise<void>((resolve, reject) => {
+    const spawn = () => {
+      if (settled) return;
+      if (active >= limit || next >= items.length) return;
+      const item = items[next];
+      next += 1;
+      active += 1;
+      const startedAt = performance.now();
+      worker(item)
+        .then(() => {
+          const elapsed = performance.now() - startedAt;
+          if (elapsed < 7000 && limit < max) limit += 1;
+        })
+        .catch((error) => {
+          limit = Math.max(options.min, limit - 2);
+          if (!settled) {
+            settled = true;
+            reject(asError(error));
+          }
+        })
+        .finally(() => {
+          active -= 1;
+          if (!settled && next >= items.length && active === 0) {
+            settled = true;
+            resolve();
+            return;
+          }
+          spawn();
+        });
+      spawn();
+    };
+    spawn();
   });
 }
 
@@ -205,7 +287,7 @@ export async function multipartUpload(
   }
 ) {
   const headers = options?.headers || {};
-  headers["content-type"] = file.type;
+  headers["content-type"] = file.type || "application/octet-stream";
 
   const { partSize, concurrency } = uploadTuning();
   const uploadResponse = await fetch(`/webdav/${encodeKey(key)}?uploads`, {
@@ -217,9 +299,9 @@ export async function multipartUpload(
   const { uploadId } = await uploadResponse.json<{ uploadId: string }>();
   const totalChunks = Math.max(1, Math.ceil(file.size / partSize));
 
-  const limit = pLimit(concurrency);
   const parts = Array.from({ length: totalChunks }, (_, i) => i + 1);
   const partsLoaded = new Array<number>(totalChunks + 1).fill(0);
+  const uploadRecords = new Map<number, { partNumber: number; etag: string }>();
 
   // 进度上报节流：并行分片时每个分片都会高频回调，这里合并到 ~7 次/秒
   let lastReportAt = 0;
@@ -245,17 +327,22 @@ export async function multipartUpload(
     });
     const uploadUrl = `/webdav/${encodeKey(key)}?${searchParams}`;
     const onProgress = (progressEvent: ProgressEvent) => {
-      partsLoaded[partNumber] = progressEvent.loaded;
+      // 重试时进度回退会让人以为坏了，这里保持单调递增
+      partsLoaded[partNumber] = Math.max(
+        partsLoaded[partNumber],
+        progressEvent.loaded
+      );
       reportProgress();
     };
 
-    let lastError: unknown = null;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    let lastError: Error | null = null;
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
       try {
         const response = await xhrFetch(uploadUrl, {
           method: "PUT",
           headers,
           body: chunk,
+          timeout: 180000,
           onUploadProgress: onProgress,
         });
         if (response.ok) {
@@ -263,30 +350,39 @@ export async function multipartUpload(
           reportProgress();
           const etag = response.headers.get("etag");
           if (!etag) throw new Error(`分片 ${partNumber} 未返回 ETag`);
-          return { partNumber, etag };
+          const record = { partNumber, etag };
+          uploadRecords.set(partNumber, record);
+          return record;
         }
-        // 5xx / 429：退避后重试，其余状态码直接失败
-        if (response.status >= 500 || response.status === 429) {
-          const retryAfter = Number(response.headers.get("retry-after"));
-          await sleep((retryAfter > 0 ? retryAfter : attempt * 1.5) * 1000);
-          lastError = new Error(
-            `分片 ${partNumber} 上传失败：HTTP ${response.status}`
-          );
-          continue;
-        }
-        throw new Error(`分片 ${partNumber} 上传失败：HTTP ${response.status}`);
+        lastError = new Error(
+          `分片 ${partNumber} 上传失败：HTTP ${response.status}`
+        );
+        // 4xx（除 429）说明参数/权限有问题，重试也没用
+        if (!(response.status >= 500 || response.status === 429))
+          throw lastError;
       } catch (error) {
-        lastError = error;
-        await sleep(attempt * 1000);
+        lastError = asError(error);
+        if (lastError.message.includes("未返回 ETag")) throw lastError;
       }
+      partsLoaded[partNumber] = 0;
+      await sleep(backoffDelay(attempt));
     }
     throw lastError ?? new Error(`分片 ${partNumber} 上传失败`);
   };
 
   try {
-    const uploadedParts = await Promise.all(
-      parts.map((i) => limit(() => uploadPart(i)))
+    await runPool(
+      parts,
+      { start: Math.min(4, concurrency), max: concurrency, min: 2 },
+      async (partNumber) => {
+        await uploadPart(partNumber);
+      }
     );
+    const uploadedParts = Array.from(uploadRecords.values()).sort(
+      (a, b) => a.partNumber - b.partNumber
+    );
+    if (uploadedParts.length !== parts.length)
+      throw new Error("部分分片未成功上传，请重试");
     const completeParams = new URLSearchParams({ uploadId });
     const response = await fetch(`/webdav/${encodeKey(key)}?${completeParams}`, {
       method: "POST",
@@ -298,29 +394,39 @@ export async function multipartUpload(
   } catch (error) {
     // 注意：这里不主动 DELETE，避免误删同名旧文件
     reportProgress(true);
-    throw error;
+    throw asError(error);
   }
 }
 
-export async function copyPaste(source: string, target: string, move = false) {
+export async function copyPaste(
+  source: string,
+  target: string,
+  move = false,
+  label?: string
+) {
   const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(source)}`;
   const destinationUrl = new URL(
     `${WEBDAV_ENDPOINT}${encodeKey(target)}`,
     window.location.href
   );
-  const response = await fetch(uploadUrl, {
-    method: move ? "MOVE" : "COPY",
-    headers: { Destination: destinationUrl.href },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `${move ? "重命名" : "复制"}失败：HTTP ${response.status}${
-        response.status === 502 || response.status === 504
-          ? "（文件较大时服务端复制较慢，请重试）"
-          : ""
-      }`
-    );
+  const action = label ?? (move ? "移动" : "复制");
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetchWithTimeout(
+        uploadUrl,
+        { method: move ? "MOVE" : "COPY", headers: { Destination: destinationUrl.href } },
+        180000
+      );
+      if (response.ok) return;
+      lastError = new Error(`${action}失败：HTTP ${response.status}`);
+      if (!(response.status >= 500 || response.status === 429)) break;
+    } catch (error) {
+      lastError = asError(error);
+    }
+    await sleep(backoffDelay(attempt, 1200));
   }
+  throw lastError ?? new Error(`${action}失败`);
 }
 
 export async function createFolder(cwd: string, folderName: string) {
@@ -379,15 +485,30 @@ export async function processTransferTask({
       headers,
       onUploadProgress: onTaskProgress,
     });
-  } else {
-    const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(remoteKey)}`;
-    return await xhrFetch(uploadUrl, {
-      method: "PUT",
-      headers,
-      body: file,
-      onUploadProgress: onTaskProgress,
-    });
   }
+
+  // 小文件单次 PUT：失败必须显式报错并重试，否则会出现"显示完成但服务端没有"
+  const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(remoteKey)}`;
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      const response = await xhrFetch(uploadUrl, {
+        method: "PUT",
+        headers,
+        body: file,
+        timeout: 180000,
+        onUploadProgress: (event) =>
+          onTaskProgress?.({ loaded: event.loaded, total: file.size }),
+      });
+      if (response.ok) return response;
+      lastError = new Error(`上传失败：HTTP ${response.status}`);
+      if (!(response.status >= 500 || response.status === 429)) break;
+    } catch (error) {
+      lastError = asError(error);
+    }
+    await sleep(backoffDelay(attempt));
+  }
+  throw lastError ?? new Error("上传失败");
 }
 
 export interface SaveFileHandle {
@@ -404,8 +525,8 @@ export interface SaveFileHandle {
 
 /**
  * 多连接并行下载并直接写盘（Chromium 的 File System Access API）。
- * 这类跨境线路上单连接吞吐很低，16 路并行实测约为单路的 4~5 倍，
- * 而且全程只占用 分片大小 × 并发数 的内存，1GB+ 的文件也不会撑爆浏览器。
+ * 每条连接都带超时与重试；某个分片反复失败时自动拆成 1MB 小块再试，
+ * 单个分片坏掉不会让整个文件前功尽弃。
  */
 export async function downloadToHandle(
   key: string,
@@ -416,8 +537,7 @@ export async function downloadToHandle(
   const { chunkSize, concurrency } = downloadTuning();
   const total = size;
   const parts = Math.max(1, Math.ceil(total / chunkSize));
-  const url = await signedDownloadUrl(key);
-  const limit = pLimit(concurrency);
+  const url = await signedDownloadUrl(key, { ttlSeconds: 6 * 3600 });
   const writable = await handle.createWritable();
 
   let loaded = 0;
@@ -429,43 +549,64 @@ export async function downloadToHandle(
     onProgress?.({ loaded, total });
   };
 
-  const fetchRange = async (index: number) => {
-    const start = index * chunkSize;
-    const end = Math.min(total - 1, start + chunkSize - 1);
+  const writeRange = async (start: number, end: number) => {
     const expected = end - start + 1;
-    let lastError: unknown = null;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    let lastError: Error | null = null;
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
       try {
-        const response = await fetch(url, {
-          headers: { Range: `bytes=${start}-${end}` },
-        });
+        const response = await fetchWithTimeout(
+          url,
+          { headers: { Range: `bytes=${start}-${end}` } },
+          120000
+        );
         if (response.status === 206 || response.status === 200) {
           const buffer = await response.arrayBuffer();
           if (buffer.byteLength !== expected)
-            throw new Error(`分片长度不符：期望 ${expected}，实际 ${buffer.byteLength}`);
+            throw new Error(
+              `分片长度不符：期望 ${expected}，实际 ${buffer.byteLength}`
+            );
           await writable.write({ type: "write", position: start, data: buffer });
           loaded += buffer.byteLength;
           report();
           return;
         }
-        if (response.status >= 500 || response.status === 429) {
-          await sleep(attempt * 800);
-          lastError = new Error(`分片 ${index + 1} 下载失败：HTTP ${response.status}`);
-          continue;
-        }
-        throw new Error(`下载失败：HTTP ${response.status}`);
+        lastError = new Error(`下载失败：HTTP ${response.status}`);
+        if (!(response.status >= 500 || response.status === 429))
+          throw lastError;
       } catch (error) {
-        lastError = error;
-        await sleep(attempt * 700);
+        lastError = asError(error);
+      }
+      await sleep(backoffDelay(attempt, 500));
+    }
+    throw lastError ?? new Error("下载失败");
+  };
+
+  // 先按大分片拉；失败再拆成 1MB 小块，尽量把数据抠下来
+  const fetchChunk = async (index: number) => {
+    const start = index * chunkSize;
+    const end = Math.min(total - 1, start + chunkSize - 1);
+    try {
+      await writeRange(start, end);
+    } catch (error) {
+      const small = 1000 * 1000;
+      for (let offset = start; offset <= end; offset += small) {
+        const subEnd = Math.min(end, offset + small - 1);
+        await writeRange(offset, subEnd);
       }
     }
-    throw lastError ?? new Error(`分片 ${index + 1} 下载失败`);
   };
 
   try {
-    await Promise.all(
-      Array.from({ length: parts }, (_, i) => limit(() => fetchRange(i)))
+    await runPool(
+      Array.from({ length: parts }, (_, i) => i),
+      { start: Math.min(6, concurrency), max: concurrency, min: 2 },
+      fetchChunk
     );
+    if (loaded !== total) {
+      throw new Error(
+        `下载不完整：已下载 ${loaded} / ${total} 字节，请重试`
+      );
+    }
     loaded = total;
     report(true);
     await writable.close();
@@ -475,6 +616,6 @@ export async function downloadToHandle(
     } catch {
       /* ignore */
     }
-    throw error;
+    throw asError(error);
   }
 }

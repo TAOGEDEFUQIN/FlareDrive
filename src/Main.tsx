@@ -115,6 +115,7 @@ function PathBreadcrumb({
     >
       <Box
         {...dropProps("", -1)}
+        data-fd-dir=""
         onClick={() => onCwdChange("")}
         sx={{ ...chipSx(-1), cursor: "pointer" }}
       >
@@ -123,7 +124,12 @@ function PathBreadcrumb({
       </Box>
       {parts.map((part, index) =>
         index === parts.length - 1 ? (
-          <Box key={index} {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)} sx={{ ...chipSx(index), color: "text.primary" }}>
+          <Box
+            key={index}
+            {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
+            data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
+            sx={{ ...chipSx(index), color: "text.primary" }}
+          >
             {part}
           </Box>
         ) : (
@@ -132,6 +138,7 @@ function PathBreadcrumb({
             component="button"
             underline="none"
             {...dropProps(parts.slice(0, index + 1).join("/") + "/", index)}
+            data-fd-dir={parts.slice(0, index + 1).join("/") + "/"}
             sx={{ ...chipSx(index), cursor: "pointer" }}
             onClick={() => {
               onCwdChange(parts.slice(0, index + 1).join("/") + "/");
@@ -414,7 +421,7 @@ function Main({
     setMoveBusy(true);
     setMovingName(name);
     try {
-      await copyPaste(file.key, `${dir}${name}${isDir ? "/" : ""}`, true);
+      await copyPaste(file.key, `${dir}${name}${isDir ? "/" : ""}`, true, "移动");
       setMoveTarget(null);
       fetchFiles();
     } catch (error) {
@@ -534,6 +541,7 @@ function Main({
             onMoveInto={handleMoveInto}
             onReorder={handleReorder}
             onMoveTo={openMoveDialog}
+            onDropDir={(file, dir) => runMove(file, dir)}
             emptyMessage={
               <Centered>
                 <FolderOpenIcon sx={{ fontSize: 52, opacity: 0.35 }} />

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Box,
   IconButton,
@@ -203,6 +203,7 @@ function FileGrid({
   onMoveInto,
   onReorder,
   onMoveTo,
+  onDropDir,
   emptyMessage,
 }: {
   files: FileItem[];
@@ -215,12 +216,165 @@ function FileGrid({
   onMoveInto: (dragged: FileItem, folder: FileItem) => void;
   onReorder: (dragged: FileItem, target: FileItem) => void;
   onMoveTo: (file: FileItem) => void;
+  onDropDir: (dragged: FileItem, dir: string) => void;
   emptyMessage?: React.ReactNode;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
-  const [dragKey, setDragKey] = useState<string | null>(null);
-  const [overKey, setOverKey] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{
+    key: string;
+    x: number;
+    y: number;
+    overKey: string | null;
+    overDir: string | null;
+  } | null>(null);
+
+  const fileListRef = useRef(files);
+  fileListRef.current = files;
+  // 拖动状态同步存在 ref（state 只用于渲染），避免快速移动时读到旧值
+  const dragRef = useRef<typeof drag>(null);
+  const beginDrag = useCallback((key: string, x: number, y: number) => {
+    const next = { key, x, y, overKey: null, overDir: null };
+    dragRef.current = next;
+    setDrag(next);
+    document.body.classList.add("fd-pointer-drag");
+  }, []);
+  const pendingRef = useRef<{
+    key: string;
+    x: number;
+    y: number;
+    pointerId: number;
+    timer: number | null;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const highlightedDirRef = useRef<HTMLElement | null>(null);
+
+  const clearDirHighlight = useCallback(() => {
+    const el = highlightedDirRef.current;
+    if (!el) return;
+    el.style.cssText = el.dataset.fdPrevStyle ?? "";
+    delete el.dataset.fdPrevStyle;
+    highlightedDirRef.current = null;
+  }, []);
+
+  const resolveDrop = useCallback(
+    (x: number, y: number) => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      const cardEl = el?.closest<HTMLElement>("[data-fd-key]");
+      const dirEl = el?.closest<HTMLElement>("[data-fd-dir]");
+      const currentKey = dragRef.current?.key;
+      const overKey =
+        cardEl && cardEl.dataset.fdKey !== currentKey
+          ? cardEl.dataset.fdKey ?? null
+          : null;
+      const overDir = dirEl ? dirEl.dataset.fdDir ?? "" : null;
+
+      if (dirEl !== highlightedDirRef.current) {
+        clearDirHighlight();
+        if (dirEl) {
+          dirEl.dataset.fdPrevStyle = dirEl.style.cssText;
+          dirEl.style.outline = "2px dashed #6366f1";
+          dirEl.style.outlineOffset = "2px";
+          dirEl.style.backgroundColor = "rgba(99,102,241,0.18)";
+          highlightedDirRef.current = dirEl;
+        }
+      }
+
+      const next = { ...(dragRef.current ?? { key: "", x, y }), x, y, overKey, overDir };
+      dragRef.current = next as typeof drag;
+      setDrag(next as typeof drag);
+    },
+    [clearDirHighlight]
+  );
+
+  // 指针跟随：鼠标按下移动 6px 即开始拖，触摸长按 0.32 秒开始拖
+  useEffect(() => {
+    const reset = () => {
+      const pending = pendingRef.current;
+      if (pending?.timer) window.clearTimeout(pending.timer);
+      pendingRef.current = null;
+      dragRef.current = null;
+      setDrag(null);
+      document.body.classList.remove("fd-pointer-drag");
+      clearDirHighlight();
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      const pending = pendingRef.current;
+      if (!dragRef.current && pending && pending.pointerId === event.pointerId) {
+        const distance = Math.hypot(
+          event.clientX - pending.x,
+          event.clientY - pending.y
+        );
+        if (distance > 6) {
+          if (pending.timer) {
+            window.clearTimeout(pending.timer);
+            pending.timer = null;
+          }
+          if (event.pointerType === "mouse") {
+            suppressClickRef.current = true;
+            pendingRef.current = null;
+            beginDrag(pending.key, event.clientX, event.clientY);
+          } else {
+            // 手指滑动＝滚动页面，不启动拖动
+            pendingRef.current = null;
+          }
+        }
+        return;
+      }
+
+      if (!dragRef.current) return;
+      if (event.cancelable) event.preventDefault();
+      resolveDrop(event.clientX, event.clientY);
+    };
+
+    const onPointerUp = () => {
+      const current = dragRef.current;
+      const pending = pendingRef.current;
+      if (pending?.timer) window.clearTimeout(pending.timer);
+      pendingRef.current = null;
+      document.body.classList.remove("fd-pointer-drag");
+      if (!current) {
+        clearDirHighlight();
+        return;
+      }
+      dragRef.current = null;
+      const dragged = fileListRef.current.find(
+        (item) => item.key === current.key
+      );
+      setDrag(null);
+      clearDirHighlight();
+      if (!dragged) return;
+
+      if (current.overKey) {
+        const target = fileListRef.current.find(
+          (item) => item.key === current.overKey
+        );
+        if (target) {
+          if (isDirectory(target)) onMoveInto(dragged, target);
+          else onReorder(dragged, target);
+          return;
+        }
+      }
+      if (current.overDir !== null) onDropDir(dragged, current.overDir);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", reset);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", reset);
+    };
+  }, [
+    beginDrag,
+    clearDirHighlight,
+    onDropDir,
+    onMoveInto,
+    onReorder,
+    resolveDrop,
+  ]);
 
   const closeMenu = () => {
     setMenuAnchor(null);
@@ -286,12 +440,12 @@ function FileGrid({
         {files.map((file) => {
           const preview = thumbUrl(file);
           const accent = accentOf(file);
-          const isOrigin = dragKey === file.key;
-          const isTarget = Boolean(dragKey) && overKey === file.key && !isOrigin;
+          const isOrigin = drag?.key === file.key;
+          const isTarget = Boolean(drag) && drag?.overKey === file.key && !isOrigin;
           const dropInto = isTarget && isDirectory(file);
 
           const dragStateSx = {
-            ...(isOrigin ? { opacity: 0.42 } : null),
+            ...(isOrigin ? { opacity: 0.35, transform: "scale(0.98)" } : null),
             ...(dropInto
               ? {
                   borderStyle: "dashed",
@@ -306,42 +460,41 @@ function FileGrid({
               : null),
           };
 
-          const dragProps = {
-            draggable: true,
-            onDragStart: (e: React.DragEvent) => {
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", file.key);
-              setDragKey(file.key);
+          const pointerProps = {
+            "data-fd-key": file.key,
+            draggable: false,
+            onPointerDown: (event: React.PointerEvent) => {
+              if (event.pointerType === "mouse" && event.button !== 0) return;
+              suppressClickRef.current = false;
+              pendingRef.current = {
+                key: file.key,
+                x: event.clientX,
+                y: event.clientY,
+                pointerId: event.pointerId,
+                timer:
+                  event.pointerType === "mouse"
+                    ? null
+                    : window.setTimeout(() => {
+                        const pending = pendingRef.current;
+                        if (!pending) return;
+                        suppressClickRef.current = true;
+                        document.body.classList.add("fd-pointer-drag");
+                        setDrag({
+                          key: pending.key,
+                          x: pending.x,
+                          y: pending.y,
+                          overKey: null,
+                          overDir: null,
+                        });
+                      }, 320),
+              };
             },
-            onDragEnd: () => {
-              setDragKey(null);
-              setOverKey(null);
-            },
-            onDragOver: (e: React.DragEvent) => {
-              // 从系统拖进来的文件交给上传逻辑处理
-              if (e.dataTransfer.types.includes("Files")) return;
-              if (!dragKey || dragKey === file.key) return;
-              e.preventDefault();
-              e.stopPropagation();
-              e.dataTransfer.dropEffect = "move";
-              if (overKey !== file.key) setOverKey(file.key);
-            },
-            onDragLeave: () => {
-              setOverKey((current) => (current === file.key ? null : current));
-            },
-            onDrop: (e: React.DragEvent) => {
-              if (e.dataTransfer.types.includes("Files")) return;
-              const key = dragKey || e.dataTransfer.getData("text/plain");
-              e.preventDefault();
-              e.stopPropagation();
-              setDragKey(null);
-              setOverKey(null);
-              if (!key || key === file.key) return;
-              const dragged = files.find((item) => item.key === key);
-              if (!dragged) return;
-              // 拖到文件夹上＝移动进去；拖到文件上＝调整先后顺序
-              if (isDirectory(file)) onMoveInto(dragged, file);
-              else onReorder(dragged, file);
+            onClick: () => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
+              onOpen(file);
             },
           };
 
@@ -361,8 +514,7 @@ function FileGrid({
                 key={file.key}
                 role="button"
                 tabIndex={0}
-                {...dragProps}
-                onClick={() => onOpen(file)}
+                {...pointerProps}
                 onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
                 onContextMenu={(e) => openMenu(e, file)}
                 sx={{
@@ -374,6 +526,7 @@ function FileGrid({
                   padding: "10px 14px",
                   borderRadius: "14px",
                   cursor: "grab",
+                  touchAction: "pan-y",
                   "&:active": { cursor: "grabbing" },
                 }}
               >
@@ -455,8 +608,7 @@ function FileGrid({
               key={file.key}
               role="button"
               tabIndex={0}
-              {...dragProps}
-              onClick={() => onOpen(file)}
+              {...pointerProps}
               onKeyDown={(e) => e.key === "Enter" && onOpen(file)}
               onContextMenu={(e) => openMenu(e, file)}
               sx={{
@@ -470,6 +622,7 @@ function FileGrid({
                 justifyContent: "space-between",
                 gap: "12px",
                 cursor: "grab",
+                touchAction: "pan-y",
                 "&:active": { cursor: "grabbing" },
               }}
             >
@@ -615,6 +768,61 @@ function FileGrid({
           <DeleteOutlineIcon fontSize="small" /> 删除
         </MenuItem>
       </Menu>
+
+      {drag &&
+        (() => {
+          const dragged = files.find((item) => item.key === drag.key);
+          if (!dragged) return null;
+          const target = drag.overKey
+            ? files.find((item) => item.key === drag.overKey)
+            : null;
+          const hint = target
+            ? isDirectory(target)
+              ? `移入「${extractFilename(target.key)}」`
+              : `放到「${extractFilename(target.key)}」前面`
+            : drag.overDir !== null
+            ? `移动到「${drag.overDir || "根目录"}」`
+            : "松开即放下";
+          return (
+            <Box
+              sx={{
+                position: "fixed",
+                left: drag.x + 16,
+                top: drag.y + 12,
+                zIndex: 3000,
+                pointerEvents: "none",
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                padding: "8px 14px",
+                borderRadius: "12px",
+                backgroundColor: (theme) =>
+                  theme.palette.mode === "dark"
+                    ? "rgba(30,34,56,0.95)"
+                    : "rgba(255,255,255,0.96)",
+                border: "1px solid rgba(99,102,241,0.55)",
+                boxShadow: "0 18px 38px -18px rgba(18,22,45,0.65)",
+                maxWidth: 280,
+              }}
+            >
+              <Typography
+                sx={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  maxWidth: 170,
+                }}
+              >
+                {extractFilename(dragged.key)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+                {hint}
+              </Typography>
+            </Box>
+          );
+        })()}
     </>
   );
 }
