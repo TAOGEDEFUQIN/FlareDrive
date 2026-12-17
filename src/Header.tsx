@@ -93,6 +93,7 @@ function Header({
   return (
     <Toolbar
       disableGutters
+      data-fd="toolbar"
       sx={{
         gap: 1,
         rowGap: 1,
@@ -101,7 +102,7 @@ function Header({
         minHeight: "auto",
         flexWrap: { xs: "wrap", sm: "nowrap" },
         borderRadius: "20px",
-        animation: "fdGreetIn .55s cubic-bezier(.22,.68,.36,1) .16s both",
+        animation: "fdToolbarIn .6s cubic-bezier(.16,.9,.3,1) .14s both",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(24,27,45,0.72)"

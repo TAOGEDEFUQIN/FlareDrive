@@ -236,8 +236,14 @@ function App() {
   }, []);
 
   // 开始并行下载时自动弹出传输面板，方便看进度与速度
-  const handleLogout = () => {    clearCred();
-    setAuthed(false);
+  const handleLogout = () => {
+    // 退出前让各块依次撤出，再回到登录页
+    document.body.classList.add("fd-exiting");
+    window.setTimeout(() => {
+      document.body.classList.remove("fd-exiting");
+      clearCred();
+      setAuthed(false);
+    }, 520);
   };
 
   const saveNickname = (value: string) => {
@@ -263,43 +269,129 @@ function App() {
               { cursor: "default !important" },
             "input, textarea, [contenteditable='true']": { cursor: "text" },
             "body.fd-pointer-drag *": { userSelect: "none" },
-            /* 卡片逐个浮现 */
+            /* 卡片：从下方带一点倾斜与虚化翻起来，落定时带轻微回弹 */
             "@keyframes fdRise": {
-              "0%": { opacity: 0, transform: "translateY(12px) scale(0.985)" },
-              "100%": { opacity: 1, transform: "translateY(0) scale(1)" },
+              "0%": {
+                opacity: 0,
+                transform: "translateY(30px) scale(0.9) rotateX(10deg)",
+                filter: "blur(8px)",
+              },
+              "55%": { opacity: 1, filter: "blur(0px)" },
+              "78%": { transform: "translateY(-4px) scale(1.012) rotateX(0deg)" },
+              "100%": {
+                opacity: 1,
+                transform: "translateY(0) scale(1) rotateX(0deg)",
+                filter: "blur(0px)",
+              },
             },
-            /* 整块元素从上方轻轻落下（问候栏、工具栏、面包屑） */
+            /* 卡片退场：向上抽走并收拢、虚化 */
+            "@keyframes fdCardOut": {
+              "0%": { opacity: 1, transform: "none", filter: "blur(0px)" },
+              "100%": {
+                opacity: 0,
+                transform: "translateY(-26px) scale(0.9)",
+                filter: "blur(6px)",
+              },
+            },
+            /* 整块元素（问候栏、工具栏、面包屑）入场 */
             "@keyframes fdGreetIn": {
-              "0%": { opacity: 0, transform: "translateY(-14px) scale(0.98)" },
-              "100%": { opacity: 1, transform: "translateY(0) scale(1)" },
+              "0%": {
+                opacity: 0,
+                transform: "translate(-22px,-18px) scale(0.94) rotate(-1.2deg)",
+              },
+              "68%": { opacity: 1, transform: "translate(3px,2px) scale(1.01) rotate(0deg)" },
+              "100%": { opacity: 1, transform: "none" },
+            },
+            "@keyframes fdToolbarIn": {
+              "0%": {
+                opacity: 0,
+                transform: "translateY(-38px) scale(0.97)",
+                filter: "blur(10px)",
+              },
+              "70%": { opacity: 1, transform: "translateY(3px) scale(1.004)", filter: "blur(0px)" },
+              "100%": { opacity: 1, transform: "none", filter: "blur(0px)" },
+            },
+            /* 问候栏上扫过的一道微光 */
+            "@keyframes fdShine": {
+              "0%": { transform: "translateX(-120%)" },
+              "100%": { transform: "translateX(120%)" },
             },
             "@keyframes fdAvatarPop": {
-              "0%": { opacity: 0, transform: "scale(0.6) rotate(-8deg)" },
+              "0%": { opacity: 0, transform: "scale(0.3) rotate(-25deg)" },
+              "62%": { opacity: 1, transform: "scale(1.14) rotate(6deg)" },
               "100%": { opacity: 1, transform: "scale(1) rotate(0deg)" },
             },
             "@keyframes fdLineIn": {
-              "0%": { opacity: 0, transform: "translateY(8px)" },
-              "100%": { opacity: 1, transform: "translateY(0)" },
+              "0%": { opacity: 0, transform: "translateY(14px)", filter: "blur(4px)" },
+              "100%": { opacity: 1, transform: "translateY(0)", filter: "blur(0px)" },
+            },
+            /* 整页退出：各块依次抽走 */
+            "@keyframes fdPartOut": {
+              "0%": { opacity: 1, transform: "none" },
+              "100%": {
+                opacity: 0,
+                transform: "translateY(-30px) scale(0.97)",
+                filter: "blur(8px)",
+              },
+            },
+            ".fd-greet": {
+              position: "relative",
+              overflow: "hidden",
+              "&::after": {
+                content: '""',
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: "45%",
+                background:
+                  "linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)",
+                pointerEvents: "none",
+                animation: "fdShine 1.35s cubic-bezier(.3,.7,.4,1) .55s both",
+              },
             },
             ".fd-grid-item": {
-              animation: "fdRise .42s cubic-bezier(.22,.68,.36,1) both",
+              animation: "fdRise .58s cubic-bezier(.16,.9,.3,1) both",
             },
-            ".fd-grid-item:nth-of-type(2)": { animationDelay: "35ms" },
-            ".fd-grid-item:nth-of-type(3)": { animationDelay: "70ms" },
-            ".fd-grid-item:nth-of-type(4)": { animationDelay: "105ms" },
-            ".fd-grid-item:nth-of-type(5)": { animationDelay: "140ms" },
-            ".fd-grid-item:nth-of-type(6)": { animationDelay: "175ms" },
-            ".fd-grid-item:nth-of-type(7)": { animationDelay: "210ms" },
-            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "245ms" },
+            ".fd-grid-item:nth-of-type(2)": { animationDelay: "45ms" },
+            ".fd-grid-item:nth-of-type(3)": { animationDelay: "90ms" },
+            ".fd-grid-item:nth-of-type(4)": { animationDelay: "135ms" },
+            ".fd-grid-item:nth-of-type(5)": { animationDelay: "180ms" },
+            ".fd-grid-item:nth-of-type(6)": { animationDelay: "225ms" },
+            ".fd-grid-item:nth-of-type(7)": { animationDelay: "270ms" },
+            ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "315ms" },
             /* 首次进入时，卡片排在问候栏、工具栏、面包屑之后依次浮现 */
             ".fd-intro .fd-grid-item:nth-of-type(1)": { animationDelay: "400ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "435ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "470ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "505ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "540ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "575ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "610ms" },
-            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "645ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "445ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "490ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "535ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "580ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "625ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "670ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "715ms" },
+            /* 切换目录时，旧列表依次向上抽走 */
+            ".fd-leave .fd-grid-item": {
+              animation: "fdCardOut .26s cubic-bezier(.45,0,.75,.3) both",
+              pointerEvents: "none",
+            },
+            ".fd-leave .fd-grid-item:nth-of-type(2)": { animationDelay: "18ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(3)": { animationDelay: "36ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(4)": { animationDelay: "54ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(5)": { animationDelay: "72ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(6)": { animationDelay: "90ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(n+7)": { animationDelay: "108ms" },
+            /* 退出登录时整页依次撤出 */
+            "body.fd-exiting [data-fd]": {
+              animation: "fdPartOut .36s cubic-bezier(.5,0,.75,.2) both !important",
+            },
+            'body.fd-exiting [data-fd="greet"]': { animationDelay: "0ms !important" },
+            'body.fd-exiting [data-fd="toolbar"]': { animationDelay: "60ms !important" },
+            'body.fd-exiting [data-fd="path"]': { animationDelay: "110ms !important" },
+            "body.fd-exiting .fd-grid-item": {
+              animation:
+                "fdCardOut .3s cubic-bezier(.5,0,.75,.2) both !important",
+              animationDelay: "150ms !important",
+            },
             "@keyframes fdBreathe": {
               "0%,100%": { transform: "scale(1)", boxShadow: "0 18px 36px -16px rgba(99,102,241,0.85)" },
               "50%": { transform: "scale(1.035)", boxShadow: "0 22px 44px -14px rgba(139,92,246,0.9)" },
@@ -311,7 +403,9 @@ function App() {
               ".fd-grid-item, .MuiFab-root, .MuiFab-root *": {
                 animation: "none !important",
               },
-              ".fd-enter, .fd-enter *": { animation: "none !important" },
+              "[data-fd], [data-fd] *, .fd-greet::after": {
+                animation: "none !important",
+              },
             },
           },
         ]}

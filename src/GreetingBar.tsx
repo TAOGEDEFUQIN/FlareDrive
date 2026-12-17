@@ -61,6 +61,8 @@ export default function GreetingBar({
   return (
     <Box
       aria-live="polite"
+      data-fd="greet"
+      className="fd-greet"
       sx={{
         display: "flex",
         alignItems: "center",

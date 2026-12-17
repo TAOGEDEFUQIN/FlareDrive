@@ -120,6 +120,7 @@ function PathBreadcrumb({
 
   return (
     <Box
+      data-fd="path"
       sx={{
         display: "flex",
         alignItems: "center",
@@ -253,14 +254,42 @@ function Main({
   };
 
   // 进入某一级目录：写一条历史记录，浏览器/手机返回键才能逐级回退
-  const navigate = useCallback((next: string) => {
-    try {
-      window.history.pushState({ fd: true, cwd: next }, "");
-    } catch {
-      /* ignore */
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef(0);
+
+  /** 切换目录前先让旧列表依次退场，再换内容 */
+  const runWithExit = useCallback((action: () => void) => {
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      action();
+      return;
     }
-    setCwd(next);
+    window.clearTimeout(leaveTimer.current);
+    setLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      setLeaving(false);
+      action();
+    }, 250);
   }, []);
+
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+
+  const navigate = useCallback(
+    (next: string) => {
+      if (next === cwdRef.current) return;
+      runWithExit(() => {
+        try {
+          window.history.pushState({ fd: true, cwd: next }, "");
+        } catch {
+          /* ignore */
+        }
+        setCwd(next);
+      });
+    },
+    [runWithExit]
+  );
 
   const goUp = useCallback(() => {
     const state = window.history.state as { fd?: boolean } | null;
@@ -671,7 +700,11 @@ function Main({
         onDropFile={handleDropOnBreadcrumb}
       />
 
-      <Box sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}>
+      <Box
+        data-fd="grid"
+        className={leaving ? "fd-leave" : undefined}
+        sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}
+      >
         {sort === "custom" && !loading && (
           <Typography
             variant="caption"
