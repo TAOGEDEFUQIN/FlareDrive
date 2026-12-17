@@ -70,6 +70,8 @@ export default function PhotosView({
     (async () => {
       const next: Record<string, string> = {};
       for (const item of photos) {
+        // 太大的原图先不硬拉，免得在手机上把流量和内存都吃光
+        if (item.file.size > 12 * 1024 * 1024) continue;
         try {
           next[item.file.key] = await signedDownloadUrl(item.file.key, {
             ttlSeconds: 12 * 3600,
@@ -269,6 +271,7 @@ export default function PhotosView({
                         src={src}
                         alt={extractFilename(file.key)}
                         loading="lazy"
+                        decoding="async"
                         sx={{
                           display: "block",
                           width: "100%",
