@@ -48,6 +48,8 @@ import {
   readDroppedTree,
   uploadDroppedTree,
 } from "./app/folderUpload";
+import { pushShare } from "./app/shares";
+import SharesDialog from "./SharesDialog";
 import { downloadFile, openFile, signedShareUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
@@ -293,6 +295,7 @@ function Main({
   // 相册：把全盘的图片递归收一遍
   const [photoFiles, setPhotoFiles] = useState<FileItem[]>([]);
   const [photosLoading, setPhotosLoading] = useState(false);
+  const [sharesOpen, setSharesOpen] = useState(false);
 
   const dragDepth = useRef(0);
   const recordedUploads = useRef<Set<string>>(new Set());
@@ -750,6 +753,13 @@ function Main({
     if (!search.trim()) setScopeAll(false);
   }, [search]);
 
+  // 顶部「更多 → 我分享的链接」
+  useEffect(() => {
+    const open = () => setSharesOpen(true);
+    window.addEventListener("flaredrive:open-shares", open);
+    return () => window.removeEventListener("flaredrive:open-shares", open);
+  }, []);
+
   // 相册：进分区时递归收一遍图片，上限 400 张，够排一屏一屏的了
   useEffect(() => {
     if (section !== "photos") return;
@@ -830,6 +840,13 @@ function Main({
           ttlSeconds: 7 * 24 * 3600,
         });
         const url = new URL(path, window.location.href).toString();
+        pushShare({
+          key: file.key,
+          name: extractFilename(file.key),
+          url,
+          exp: Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+          at: Date.now(),
+        });
         if (navigator.share) {
           await navigator.share({ url }).catch(() => undefined);
         } else {
@@ -1753,6 +1770,8 @@ function Main({
           </Button>
         </DialogActions>
       </Dialog>
+
+      <SharesDialog open={sharesOpen} onClose={() => setSharesOpen(false)} />
 
       {movingName && (
         <Box

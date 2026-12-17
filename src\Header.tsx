@@ -26,6 +26,7 @@ import {
   MoreHoriz as MoreHorizIcon,
   Person as PersonIcon,
   Search as SearchIcon,
+  ShareOutlined as ShareOutlinedIcon,
   Sort as SortIcon,
   SwapVert as SwapVertIcon,
   ViewList as ViewListIcon,
@@ -69,6 +70,7 @@ function Header({
   nickname,
   onRenameNickname,
   onCleanup,
+  onOpenShares,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -87,6 +89,7 @@ function Header({
   nickname: string;
   onRenameNickname: () => void;
   onCleanup: () => void;
+  onOpenShares: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -384,6 +387,17 @@ function Header({
             <PersonIcon fontSize="small" />
           </ListItemIcon>
           修改昵称
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            onOpenShares();
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: "26px !important" }}>
+            <ShareOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          我分享的链接
         </MenuItem>
         <MenuItem
           onClick={() => {

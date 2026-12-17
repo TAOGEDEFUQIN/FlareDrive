@@ -118,6 +118,9 @@ function Workspace({
         nickname={nickname}
         onRenameNickname={onRenameNickname}
         onCleanup={() => setShowCleanup(true)}
+        onOpenShares={() =>
+          window.dispatchEvent(new Event("flaredrive:open-shares"))
+        }
       />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
