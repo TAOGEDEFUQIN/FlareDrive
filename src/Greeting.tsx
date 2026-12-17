@@ -1,4 +1,4 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import {
   BUCKET_GREETING,
@@ -8,6 +8,7 @@ import {
 } from "./app/persona";
 import { WEATHER_ICON, WeatherInfo } from "./app/weather";
 
+/** 从顶部弹出的问候消息：第一行只到昵称，第二行放天气/提示/日期 */
 export default function Greeting({
   nickname,
   weather,
@@ -20,25 +21,30 @@ export default function Greeting({
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(false), 16000);
+    const timer = window.setTimeout(() => setVisible(false), 8600);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const text = useMemo(() => {
+  const parts = useMemo(() => {
     const name = nickname || "朋友";
     const hour = new Date().getHours();
     const current = bucketOf(new Date());
     const greet = BUCKET_GREETING[current] ?? BUCKET_GREETING[bucket];
-    const weatherPart = weather?.ok
-      ? ` ${WEATHER_ICON[weather.kind]} ${weather.label}${
-          weather.temp !== null ? ` ${weather.temp}°C` : ""
-        }`
-      : "";
     const hint = BUCKET_HINT[current] ?? "";
     const period =
       hour < 6 ? "凌晨" : hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
-    const datePart = `${new Date().getMonth() + 1}月${new Date().getDate()}日 ${period}`;
-    return `${greet}，${name}${weatherPart} · ${hint} · ${datePart}`;
+    const date = `${new Date().getMonth() + 1}月${new Date().getDate()}日`;
+
+    const line2: string[] = [];
+    if (weather?.ok) {
+      const icon = WEATHER_ICON[weather.kind];
+      const temp = weather.temp !== null ? ` ${weather.temp}°C` : "";
+      line2.push(`${icon} ${weather.label}${temp}`);
+    }
+    if (hint) line2.push(hint);
+    line2.push(`${date} ${period}`);
+
+    return { head: `${greet}，${name}`, sub: line2.join(" · ") };
   }, [nickname, weather, bucket]);
 
   if (!visible) return null;
@@ -48,42 +54,84 @@ export default function Greeting({
       aria-live="polite"
       sx={{
         position: "fixed",
-        bottom: 186,
+        top: 100,
         left: 0,
         right: 0,
         zIndex: 1300,
+        display: "flex",
+        justifyContent: "center",
         pointerEvents: "none",
-        overflow: "hidden",
-        "@keyframes fdDanmaku": {
-          "0%": { transform: "translateX(102vw)" },
-          "100%": { transform: "translateX(-105%)" },
+        padding: "0 16px",
+        "@keyframes fdToastPop": {
+          "0%": { opacity: 0, transform: "translateY(-150%) scale(0.96)" },
+          "7%": { opacity: 1, transform: "translateY(0) scale(1)" },
+          "10%": { transform: "translateY(-5px) scale(1)" },
+          "13%": { transform: "translateY(0) scale(1)" },
+          "88%": { opacity: 1, transform: "translateY(0) scale(1)" },
+          "100%": { opacity: 0, transform: "translateY(-130%) scale(0.97)" },
         },
       }}
     >
-      <Typography
-        component="div"
+      <Box
         sx={{
-          display: "inline-block",
-          whiteSpace: "nowrap",
-          padding: "7px 20px",
-          borderRadius: 999,
-          fontSize: 14,
-          fontWeight: 600,
-          letterSpacing: "0.3px",
-          color: (theme) =>
-            theme.palette.mode === "dark" ? "#f2f4ff" : "#232a4a",
+          animation: "fdToastPop 8.4s cubic-bezier(.22,.68,.36,1) forwards",
+          maxWidth: 460,
+          width: "fit-content",
+          padding: "12px 20px 13px",
+          borderRadius: "18px",
+          border: "1px solid rgba(129,140,248,0.32)",
+          boxShadow: "0 24px 60px -28px rgba(28,32,66,0.65)",
+          backdropFilter: "blur(14px)",
           backgroundColor: (theme) =>
             theme.palette.mode === "dark"
-              ? "rgba(38,42,72,0.72)"
-              : "rgba(255,255,255,0.8)",
-          border: "1px solid rgba(129,140,248,0.35)",
-          boxShadow: "0 14px 34px -24px rgba(30,34,70,0.7)",
-          backdropFilter: "blur(10px)",
-          animation: "fdDanmaku 13s linear forwards",
+              ? "rgba(34,38,66,0.82)"
+              : "rgba(255,255,255,0.88)",
         }}
       >
-        {text}
-      </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            fontSize: 16,
+            fontWeight: 700,
+            letterSpacing: "0.2px",
+            color: (theme) =>
+              theme.palette.mode === "dark" ? "#f4f5ff" : "#1f2547",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          <Box
+            component="span"
+            sx={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              flex: "none",
+              background: "linear-gradient(135deg,#6366f1,#a855f7)",
+              boxShadow: "0 0 10px rgba(139,92,246,0.8)",
+            }}
+          />
+          {parts.head}
+        </Box>
+        <Box
+          sx={{
+            marginTop: "4px",
+            paddingLeft: "14px",
+            fontSize: 12.5,
+            lineHeight: 1.5,
+            color: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(226,230,255,0.72)"
+                : "rgba(45,52,92,0.68)",
+            wordBreak: "break-word",
+          }}
+        >
+          {parts.sub}
+        </Box>
+      </Box>
     </Box>
   );
 }
