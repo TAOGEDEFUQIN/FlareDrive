@@ -95,8 +95,11 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
     }
     if (!hadActive.current) return;
     hadActive.current = false;
-    const failed = tasks.some((task) => task.status === "failed");
-    if (failed) return;
+    // 失败或手动停止的任务不算“完成”，不要弹成功提示
+    const interrupted = tasks.some(
+      (task) => task.status === "failed" || task.status === "canceled"
+    );
+    if (interrupted) return;
     setFlash(lastKind.current);
     const timer = setTimeout(() => setFlash(null), 2600);
     return () => clearTimeout(timer);
