@@ -21,7 +21,7 @@ export default function Greeting({
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(false), 8600);
+    const timer = window.setTimeout(() => setVisible(false), 7400);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -54,7 +54,7 @@ export default function Greeting({
       aria-live="polite"
       sx={{
         position: "fixed",
-        top: 100,
+        top: 86,
         left: 0,
         right: 0,
         zIndex: 1300,
@@ -74,7 +74,7 @@ export default function Greeting({
     >
       <Box
         sx={{
-          animation: "fdToastPop 8.4s cubic-bezier(.22,.68,.36,1) forwards",
+          animation: "fdToastPop 7.2s cubic-bezier(.22,.68,.36,1) forwards",
           maxWidth: 460,
           width: "fit-content",
           padding: "12px 20px 13px",
