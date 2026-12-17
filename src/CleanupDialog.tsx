@@ -76,10 +76,18 @@ function CleanupDialog({
     setError("");
     setNotice("");
     try {
+      let cleaned = 0;
+      try {
+        const sweep = await call({ action: "sweep", hours: "24" });
+        cleaned = Number(sweep?.cleaned ?? 0);
+      } catch (err) {
+        /* 自动清理失败不阻断手动扫描 */
+      }
       const data = await call({ action: "list" });
       setConfigured(data.configured !== false);
       setUploads((data.uploads ?? []) as IncompleteUpload[]);
       if (data.error) setError(String(data.error));
+      if (cleaned > 0) setNotice(`已自动清理 ${cleaned} 条超过 1 天的残留分片`);
     } catch (err: any) {
       setError(String(err?.message ?? err));
     } finally {
@@ -141,7 +149,7 @@ function CleanupDialog({
       <DialogContent dividers>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           放弃或中断的上传会在存储里留下一段「未完成分片」：文件列表里看不到，但会占空间。
-          这里可以把它们一次性清掉，不影响任何正常文件。
+          这里可以把它们一次性清掉，不影响任何正常文件。每次打开这张面板，超过 1 天的残留会自动清理。
         </Typography>
 
         {!configured && (

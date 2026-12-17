@@ -228,6 +228,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     action?: string;
     key?: string;
     uploadId?: string;
+    hours?: number;
   };
   try {
     body = await request.json();
@@ -248,6 +249,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         return json({ error: "缺少 key 或 uploadId" }, 400);
       await abortUpload(config, body.key, body.uploadId);
       return json({ configured: true, aborted: { key: body.key } });
+    }
+
+    // 自动清理：只动「超过 1 天」的残留，避免掐掉正在进行的上传
+    if (body.action === "sweep") {
+      const hours = Number(body.hours ?? 24) || 24;
+      const uploads = await listUploads(config);
+      const stale = uploads.filter((item) => {
+        const time = Date.parse(item.initiated);
+        return Number.isNaN(time) || Date.now() - time > hours * 3600 * 1000;
+      });
+      let cleaned = 0;
+      for (const item of stale) {
+        try {
+          await abortUpload(config, item.key, item.uploadId);
+          cleaned += 1;
+        } catch (error) {
+          // 单条失败不影响其它条目
+        }
+      }
+      return json({ configured: true, cleaned, remaining: uploads.length - cleaned });
     }
 
     const uploads = await listUploads(config);
