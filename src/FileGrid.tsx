@@ -8,6 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  Check as CheckIcon,
   ContentCopy as ContentCopyIcon,
   DeleteOutline as DeleteOutlineIcon,
   Download as DownloadIcon,
@@ -209,6 +210,9 @@ function FileGrid({
   emptyMessage,
   starredKeys,
   onToggleStar,
+  selectable,
+  selectedKeys,
+  onToggleSelect,
 }: {
   files: FileItem[];
   view: "grid" | "list";
@@ -224,6 +228,9 @@ function FileGrid({
   emptyMessage?: React.ReactNode;
   starredKeys?: Set<string>;
   onToggleStar?: (file: FileItem) => void;
+  selectable?: boolean;
+  selectedKeys?: Set<string>;
+  onToggleSelect?: (file: FileItem) => void;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
@@ -450,7 +457,8 @@ function FileGrid({
           const preview = thumbUrl(file);
           const accent = accentOf(file);
           const starred = Boolean(starredKeys?.has(file.key));
-          const starButton = onToggleStar ? (
+          const selected = Boolean(selectable && selectedKeys?.has(file.key));
+          const starButton = onToggleStar && !selectable ? (
             <IconButton
               size="small"
               aria-label={starred ? "取消收藏" : "收藏"}
@@ -505,6 +513,7 @@ function FileGrid({
             "data-fd-key": file.key,
             draggable: false,
             onPointerDown: (event: React.PointerEvent) => {
+              if (selectable) return; // 选择模式下不触发拖动
               if (event.pointerType === "mouse" && event.button !== 0) return;
               suppressClickRef.current = false;
               pendingRef.current = {
@@ -535,9 +544,35 @@ function FileGrid({
                 suppressClickRef.current = false;
                 return;
               }
+              if (selectable && onToggleSelect) {
+                onToggleSelect(file);
+                return;
+              }
               onOpen(file);
             },
           };
+
+          const selectBadge = selectable ? (
+            <Box
+              sx={{
+                width: 20,
+                height: 20,
+                flexShrink: 0,
+                borderRadius: "50%",
+                display: "grid",
+                placeItems: "center",
+                border: "1.5px solid",
+                borderColor: selected ? "primary.main" : "rgba(140,145,170,0.6)",
+                backgroundColor: selected ? "primary.main" : "transparent",
+                color: "#fff",
+                transition: "background-color .2s, border-color .2s, transform .2s",
+                transform: selected ? "scale(1)" : "scale(.92)",
+                "& svg": { fontSize: 14 },
+              }}
+            >
+              {selected && <CheckIcon sx={{ fontSize: 14 }} />}
+            </Box>
+          ) : null;
 
           const quickSx = {
             position: "absolute",
@@ -562,6 +597,12 @@ function FileGrid({
                 sx={{
                   ...commonSx,
                   ...dragStateSx,
+                  ...(selected
+                    ? {
+                        borderColor: "rgba(99,102,241,0.75)",
+                        backgroundColor: "rgba(99,102,241,0.1)",
+                      }
+                    : null),
                   display: "flex",
                   alignItems: "center",
                   gap: "12px",
@@ -571,6 +612,7 @@ function FileGrid({
                   touchAction: "pan-y",
                 }}
               >
+                {selectBadge}
                 <Box
                   sx={{
                     width: 38,
@@ -680,6 +722,13 @@ function FileGrid({
                 ...(starred
                   ? { borderColor: "rgba(245,158,11,0.42)" }
                   : null),
+                ...(selected
+                  ? {
+                      borderColor: "rgba(99,102,241,0.8)",
+                      backgroundColor: "rgba(99,102,241,0.12)",
+                      boxShadow: "0 0 0 2px rgba(99,102,241,0.2)",
+                    }
+                  : null),
                 borderRadius: { xs: "14px", sm: "18px" },
                 padding: { xs: "10px", sm: "14px" },
                 minHeight: { xs: 106, sm: 132 },
@@ -692,6 +741,11 @@ function FileGrid({
               }}
             >
               {starButton}
+              {selectable && (
+                <Box sx={{ position: "absolute", top: 6, right: 6, zIndex: 2 }}>
+                  {selectBadge}
+                </Box>
+              )}
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>
                 <Box
                   sx={{

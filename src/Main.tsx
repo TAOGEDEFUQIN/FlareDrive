@@ -3,6 +3,7 @@ import {
   Box,
   Breadcrumbs,
   Button,
+  ButtonBase,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -15,10 +16,15 @@ import {
 } from "@mui/material";
 import {
   ArrowBack as ArrowBackIcon,
+  CheckCircle as CheckCircleIcon,
   CloudUpload as CloudUploadIcon,
+  DeleteOutline as DeleteOutlineIcon,
+  Download as DownloadIcon,
+  DriveFileMoveOutlined as MoveIcon,
   FolderOpen as FolderOpenIcon,
   Home as HomeIcon,
   NoteAdd as NoteAddIcon,
+  OfflineBolt as SelectAllIcon,
 } from "@mui/icons-material";
 
 import FileGrid, {
@@ -36,7 +42,7 @@ import LibraryView from "./LibraryView";
 import TrashView from "./TrashView";
 import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
-import { downloadFile, openFile } from "./app/auth";
+import { downloadFile, openFile, signedDownloadUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
 import {
@@ -284,6 +290,11 @@ function Main({
   const [folderOptions, setFolderOptions] = useState<FolderOption[]>([]);
   const [folderLoading, setFolderLoading] = useState(false);
 
+  // 多选批量操作
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
+
   const dragDepth = useRef(0);
   const transferQueue = useTransferQueue();
   const uploadEnqueue = useUploadEnqueue();
@@ -430,6 +441,12 @@ function Main({
     return () =>
       window.removeEventListener("flaredrive:create-folder", openCreateFolder);
   }, []);
+
+  // 换目录或换分区时退出多选，避免选中项和当前视图错位
+  useEffect(() => {
+    setSelecting(false);
+    setSelected([]);
+  }, [cwd, section]);
 
   // 分区选择记住，下次打开直接回到上次的页面
   useEffect(() => {
@@ -659,17 +676,25 @@ function Main({
     [stars]
   );
 
-  const handleShare = useCallback((file: FileItem) => {
-    const url = new URL(
-      `/webdav/${encodeKey(file.key)}`,
-      window.location.href
-    ).toString();
-    if (navigator.share) {
-      navigator.share({ url }).catch(() => undefined);
-    } else {
-      navigator.clipboard?.writeText(url).catch(() => undefined);
-    }
-  }, []);
+  // 分享：给一个带签名、7 天内有效的直链，别人不用登录也能看/下载
+  const handleShare = useCallback(
+    async (file: FileItem) => {
+      try {
+        const path = await signedDownloadUrl(file.key, {
+          ttlSeconds: 7 * 24 * 3600,
+        });
+        const url = new URL(path, window.location.href).toString();
+        if (navigator.share) {
+          await navigator.share({ url }).catch(() => undefined);
+        } else {
+          await navigator.clipboard?.writeText(url).catch(() => undefined);
+        }
+      } catch (error) {
+        onError(error as Error);
+      }
+    },
+    [onError]
+  );
 
   const submitRename = async (newName: string) => {
     if (!renameTarget || renameBusy) return;
@@ -819,9 +844,8 @@ function Main({
     if (file) runMove(file, dir);
   };
 
-  // 打开「移动到…」时列出所有文件夹（最多 3 层、120 个）
-  const openMoveDialog = async (file: FileItem) => {
-    setMoveTarget(file);
+  // 列出所有文件夹（最多 3 层、120 个），单选/批量移动共用
+  const collectFolders = async () => {
     setFolderOptions([]);
     setFolderLoading(true);
     const acc: FolderOption[] = [];
@@ -846,6 +870,91 @@ function Main({
     } finally {
       setFolderOptions([...acc]);
       setFolderLoading(false);
+    }
+  };
+
+  // 打开「移动到…」时列出所有文件夹
+  const openMoveDialog = async (file: FileItem) => {
+    setMoveTarget(file);
+    await collectFolders();
+  };
+
+  const exitSelecting = () => {
+    setSelecting(false);
+    setSelected([]);
+  };
+
+  const selectedFiles = useMemo(
+    () => visibleFiles.filter((file) => selected.includes(file.key)),
+    [visibleFiles, selected]
+  );
+
+  const bulkDownload = async () => {
+    const targets = selectedFiles.filter((file) => !isDirectory(file));
+    for (const file of targets) {
+      const name =
+        file.key.replace(/\/$/, "").split("/").pop() ??
+        extractFilename(file.key) ??
+        "file";
+      try {
+        await downloadFile(file.key, name);
+      } catch (error) {
+        onError(error as Error);
+        break;
+      }
+    }
+    exitSelecting();
+  };
+
+  const bulkDelete = async () => {
+    if (!selectedFiles.length) return;
+    setDeleteBusy(true);
+    try {
+      for (const file of selectedFiles) {
+        await moveToTrash(file);
+      }
+      await refreshTrash();
+      fetchFiles();
+      exitSelecting();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const openBulkMove = async () => {
+    if (!selectedFiles.length) return;
+    setBulkMoveOpen(true);
+    await collectFolders();
+  };
+
+  const bulkMoveTo = async (dir: string) => {
+    setMoveBusy(true);
+    setMovingName(`已选 ${selectedFiles.length} 项`);
+    try {
+      for (const file of selectedFiles) {
+        const isDir = isDirectory(file);
+        const dirWithSlash = dir && !dir.endsWith("/") ? `${dir}/` : dir;
+        if (isDir && dirWithSlash.startsWith(file.key)) continue;
+        const sourceDir = file.key.slice(0, file.key.lastIndexOf("/") + 1);
+        if (dirWithSlash === sourceDir) continue;
+        await copyPaste(
+          file.key,
+          `${dirWithSlash}${extractFilename(file.key)}${isDir ? "/" : ""}`,
+          true,
+          "移动"
+        );
+      }
+      setBulkMoveOpen(false);
+      setMoveTarget(null);
+      fetchFiles();
+      exitSelecting();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setMoveBusy(false);
+      setMovingName(null);
     }
   };
 
@@ -893,12 +1002,41 @@ function Main({
       />
 
       {section === "files" && (
-        <PathBreadcrumb
-          path={cwd}
-          onCwdChange={navigate}
-          onBack={goUp}
-          onDropFile={handleDropOnBreadcrumb}
-        />
+        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <PathBreadcrumb
+              path={cwd}
+              onCwdChange={navigate}
+              onBack={goUp}
+              onDropFile={handleDropOnBreadcrumb}
+            />
+          </Box>
+          <ButtonBase
+            onClick={() => {
+              if (selecting) exitSelecting();
+              else setSelecting(true);
+            }}
+            sx={{
+              flexShrink: 0,
+              marginTop: "2px",
+              padding: "6px 13px",
+              borderRadius: 999,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: selecting ? "#fff" : "primary.main",
+              background: selecting
+                ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                : "rgba(99,102,241,0.12)",
+              border: "1px solid",
+              borderColor: selecting
+                ? "transparent"
+                : "rgba(99,102,241,0.32)",
+              transition: "background .3s, color .3s",
+            }}
+          >
+            {selecting ? "完成" : "选择"}
+          </ButtonBase>
+        </Box>
       )}
 
       <Box
@@ -925,6 +1063,15 @@ function Main({
                 view={view}
                 starredKeys={starredKeys}
                 onToggleStar={handleToggleStar}
+                selectable={selecting}
+                selectedKeys={new Set(selected)}
+                onToggleSelect={(file) =>
+                  setSelected((prev) =>
+                    prev.includes(file.key)
+                      ? prev.filter((key) => key !== file.key)
+                      : [...prev, file.key]
+                  )
+                }
                 onOpen={handleOpen}
                 onRename={setRenameTarget}
                 onDelete={setDeleteTarget}
@@ -996,7 +1143,7 @@ function Main({
         {section === "storage" && <StorageView />}
       </Box>
 
-      {section === "files" && (
+      {section === "files" && !selecting && (
         <Button
           variant="contained"
           startIcon={<NoteAddIcon />}
@@ -1020,8 +1167,117 @@ function Main({
       </Button>
       )}
 
-      {section === "files" && (
+      {section === "files" && !selecting && (
         <UploadFab onClick={() => setShowUploadDrawer(true)} />
+      )}
+
+      {selecting && (
+        <Box
+          sx={{
+            position: "fixed",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 1300,
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            padding: "10px 14px calc(10px + env(safe-area-inset-bottom))",
+            backgroundColor: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(16,19,34,0.86)"
+                : "rgba(255,255,255,0.9)",
+            borderTop: "1px solid",
+            borderColor: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(255,255,255,0.08)"
+                : "rgba(99,102,241,0.16)",
+            backdropFilter: "blur(20px) saturate(160%)",
+            boxShadow: "0 -18px 40px -30px rgba(18,22,45,0.8)",
+            animation: "fdLineIn .35s cubic-bezier(.16,.9,.3,1) both",
+          }}
+        >
+          <Typography
+            sx={{
+              fontSize: 12.5,
+              fontWeight: 700,
+              flexShrink: 0,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {selected.length ? `已选 ${selected.length} 项` : "点选文件"}
+          </Typography>
+          <Tooltip title="全选当前目录">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="全选"
+                onClick={() =>
+                  setSelected(
+                    selected.length === visibleFiles.length
+                      ? []
+                      : visibleFiles.map((file) => file.key)
+                  )
+                }
+              >
+                <SelectAllIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Box sx={{ flexGrow: 1 }} />
+          <Tooltip title="下载所选文件">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="下载所选"
+                disabled={!selectedFiles.some((file) => !isDirectory(file))}
+                onClick={bulkDownload}
+              >
+                <DownloadIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="移动到…">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="移动所选"
+                disabled={!selected.length}
+                onClick={openBulkMove}
+              >
+                <MoveIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="移到回收站">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="删除所选"
+                disabled={!selected.length || deleteBusy}
+                onClick={bulkDelete}
+                sx={{ color: "error.main" }}
+              >
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <ButtonBase
+            onClick={exitSelecting}
+            sx={{
+              flexShrink: 0,
+              padding: "6px 12px",
+              borderRadius: 999,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "primary.main",
+              backgroundColor: "rgba(99,102,241,0.12)",
+            }}
+          >
+            <CheckCircleIcon sx={{ fontSize: 16, marginRight: 0.5 }} />
+            完成
+          </ButtonBase>
+        </Box>
       )}
 
       {dragging && (
@@ -1117,6 +1373,17 @@ function Main({
         onPick={(dir) => {
           if (moveTarget) runMove(moveTarget, dir);
         }}
+      />
+
+      <MoveFolderDialog
+        open={bulkMoveOpen}
+        itemName={selectedFiles.length ? `已选 ${selectedFiles.length} 项` : undefined}
+        folders={folderOptions}
+        currentDir={cwd}
+        loading={folderLoading}
+        busy={moveBusy}
+        onClose={() => setBulkMoveOpen(false)}
+        onPick={(dir) => bulkMoveTo(dir)}
       />
 
       <Dialog
