@@ -156,10 +156,9 @@ function ProgressDialog({
       <Box sx={{ px: 3, pb: 2 }}>
         <Alert severity="info" icon={false} sx={{ py: 0.2 }}>
           <Typography variant="caption">
-            上传：{partMB} MB × {concurrency} 并发；下载：{dlConcurrency} 路并行。
-            仍嫌慢可在控制台执行{" "}
-            <code>localStorage.setItem("flaredrive.concurrency","24")</code>{" "}
-            后刷新（并发不是越大越好，超过线路带宽后会变慢）。
+            上传：{partMB} MB 分片 × 最多 {concurrency} 路（会按实时网速自动升降）；
+            下载：{dlConcurrency} 路并行。速度上限由你自己的上行带宽决定，
+            连热点时上行小，速度就到不了宽带那么高。
           </Typography>
         </Alert>
       </Box>

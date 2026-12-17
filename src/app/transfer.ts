@@ -110,15 +110,15 @@ export async function blobDigest(blob: Blob) {
 
 /**
  * 分片参数（可在控制台用 localStorage 临时调优，无需重新部署）
- *   localStorage.setItem("flaredrive.partMB", "8")        // 分片大小，单位 MB
- *   localStorage.setItem("flaredrive.concurrency", "8")   // 并行分片上限
+ *   localStorage.setItem("flaredrive.partMB", "16")       // 分片大小，单位 MB
+ *   localStorage.setItem("flaredrive.concurrency", "10")  // 并行分片上限
  *
  * 注意：Cloudflare Workers / Pages Functions 单个请求体上限为 100MB，
- * 分片不要超过 64MB。并发不是越大越好：连接开太多会互相挤压，
- * 单条连接变慢后更容易超时，所以默认从较小的并发起步，成功后再逐步加上去。
+ * 分片不要超过 64MB。实测跨境链路上 8MB 分片单请求开销太大，
+ * 16MB 分片能明显提速；并发同样不是越大越好，超过线路带宽后只会互相挤压。
  */
-const DEFAULT_PART_MB = 8;
-const DEFAULT_CONCURRENCY = 8;
+const DEFAULT_PART_MB = 16;
+const DEFAULT_CONCURRENCY = 10;
 
 function readNumberSetting(key: string, fallback: number, min: number, max: number) {
   try {
@@ -167,6 +167,7 @@ function asError(value: unknown): Error {
 
 interface XhrInit extends RequestInit {
   timeout?: number;
+  signal?: AbortSignal;
   onUploadProgress?: (progressEvent: ProgressEvent) => void;
 }
 
@@ -176,6 +177,13 @@ function xhrFetch(url: RequestInfo | URL, requestInit: XhrInit) {
     xhr.upload.onprogress = requestInit.onUploadProgress ?? null;
     xhr.open(requestInit.method ?? "GET", url instanceof Request ? url.url : url);
     if (requestInit.timeout) xhr.timeout = requestInit.timeout;
+    if (requestInit.signal) {
+      if (requestInit.signal.aborted) {
+        reject(new Error("请求已取消"));
+        return;
+      }
+      requestInit.signal.addEventListener("abort", () => xhr.abort());
+    }
     const headers = new Headers(requestInit.headers);
     headers.forEach((value, key) => xhr.setRequestHeader(key, value));
     xhr.onload = () => {
@@ -226,22 +234,26 @@ async function fetchWithTimeout(
 }
 
 /**
- * 动态并发池：从 start 开始，单块很快完成就 +1（最多 max），
- * 失败就 -2（最低 min）。避免一上来开满导致线路拥塞、请求大面积超时。
+ * 自适应并发池（AIMD）：
+ * - 分片在 8 秒内传完 → 慢速 +1（每 1.2 秒最多加一路）
+ * - 分片超过 20 秒才完成或失败 → 立刻 -1，并冷却 6 秒不再加
+ * 这样既能爬到线路的甜点并发，又不会一有报错就从 10 掉到 2、速度断崖。
  */
 async function runPool<T>(
   items: T[],
   options: { start: number; max: number; min: number },
   worker: (item: T) => Promise<void>
 ) {
-  const max = Math.max(options.min, options.max);
-  let limit = Math.min(max, Math.max(options.min, Math.round(options.start)));
+  const maxLimit = Math.max(options.min, options.max);
+  let limit = Math.min(maxLimit, Math.max(options.min, Math.round(options.start)));
   let next = 0;
   let active = 0;
   let settled = false;
+  let lastBump = 0;
+  let coolUntil = 0;
 
   return new Promise<void>((resolve, reject) => {
-    const spawn = () => {
+    const pump = () => {
       if (settled) return;
       if (active >= limit || next >= items.length) return;
       const item = items[next];
@@ -251,10 +263,24 @@ async function runPool<T>(
       worker(item)
         .then(() => {
           const elapsed = performance.now() - startedAt;
-          if (elapsed < 7000 && limit < max) limit += 1;
+          const now = performance.now();
+          if (elapsed > 20000 && limit > options.min) {
+            // 这一路明显被堵住了：收一路，歇一会儿
+            limit -= 1;
+            coolUntil = now + 6000;
+          } else if (
+            limit < maxLimit &&
+            now > coolUntil &&
+            now - lastBump > 1200 &&
+            elapsed < 8000
+          ) {
+            limit += 1;
+            lastBump = now;
+          }
         })
         .catch((error) => {
-          limit = Math.max(options.min, limit - 2);
+          limit = Math.max(options.min, limit - 1);
+          coolUntil = performance.now() + 6000;
           if (!settled) {
             settled = true;
             reject(asError(error));
@@ -267,12 +293,19 @@ async function runPool<T>(
             resolve();
             return;
           }
-          spawn();
+          pump();
         });
-      spawn();
+      pump();
     };
-    spawn();
+    pump();
   });
+}
+
+/** 分片上传卡住检测：连续 30 秒没新进度就中断，交给重试逻辑 */
+function watchStall(controller: AbortController, tick: () => number) {
+  return window.setInterval(() => {
+    if (performance.now() - tick() > 30000) controller.abort();
+  }, 3000);
 }
 
 export async function multipartUpload(
@@ -326,7 +359,9 @@ export async function multipartUpload(
       uploadId,
     });
     const uploadUrl = `/webdav/${encodeKey(key)}?${searchParams}`;
+    const stall = { at: performance.now() };
     const onProgress = (progressEvent: ProgressEvent) => {
+      stall.at = performance.now();
       // 重试时进度回退会让人以为坏了，这里保持单调递增
       partsLoaded[partNumber] = Math.max(
         partsLoaded[partNumber],
@@ -337,12 +372,17 @@ export async function multipartUpload(
 
     let lastError: Error | null = null;
     for (let attempt = 1; attempt <= 5; attempt += 1) {
+      // 弱网/热点常见“卡住不动”：30 秒没有新进度就主动掐断重来
+      const controller = new AbortController();
+      const watchdog = watchStall(controller, () => stall.at);
+      stall.at = performance.now();
       try {
         const response = await xhrFetch(uploadUrl, {
           method: "PUT",
           headers,
           body: chunk,
           timeout: 180000,
+          signal: controller.signal,
           onUploadProgress: onProgress,
         });
         if (response.ok) {
@@ -363,6 +403,8 @@ export async function multipartUpload(
       } catch (error) {
         lastError = asError(error);
         if (lastError.message.includes("未返回 ETag")) throw lastError;
+      } finally {
+        window.clearInterval(watchdog);
       }
       partsLoaded[partNumber] = 0;
       await sleep(backoffDelay(attempt));
@@ -373,7 +415,7 @@ export async function multipartUpload(
   try {
     await runPool(
       parts,
-      { start: Math.min(4, concurrency), max: concurrency, min: 2 },
+      { start: Math.min(6, concurrency), max: concurrency, min: 2 },
       async (partNumber) => {
         await uploadPart(partNumber);
       }
