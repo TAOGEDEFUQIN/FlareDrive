@@ -1,14 +1,33 @@
 import { Box } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
-import {
-  BUCKET_GREETING,
-  BUCKET_HINT,
-  DayBucket,
-  bucketOf,
-} from "./app/persona";
-import { WEATHER_ICON, WeatherInfo } from "./app/weather";
+import { BUCKET_GREETING, DayBucket, bucketOf } from "./app/persona";
+import { WEATHER_ICON, WeatherInfo, WeatherKind } from "./app/weather";
 
-/** 从顶部弹出的问候消息：第一行只到昵称，第二行放天气/提示/日期 */
+const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+const KIND_TIP: Record<WeatherKind, string> = {
+  clear: "天很透亮，出门晒晒太阳",
+  cloudy: "云有点厚，风还算温和",
+  overcast: "天色阴沉，屋里待着更舒服",
+  rain: "外面在下雨，出门记得带伞",
+  snow: "外面在飘雪，路上慢一点",
+  fog: "起雾了，出门当心脚下",
+  storm: "有雷雨，尽量别在外面久留",
+};
+
+const CLEAR_NIGHT_TIP = "夜空很干净，出门记得添件衣服";
+
+const BUCKET_TIP: Record<DayBucket, string> = {
+  dawn: "天刚亮，一切慢慢来",
+  morning: "新的一天，先理一理手头的活儿",
+  noon: "中午了，先吃点东西再忙",
+  afternoon: "下午容易犯困，喝口水再继续",
+  dusk: "天色暗下来了，忙完早点收工",
+  night: "夜里安静，适合慢慢整理文件",
+  deepNight: "已经很晚了，早点休息",
+};
+
+/** 顶部依次弹出的两条问候：先「问候 + 昵称」，再「天气 + 今天的日期」 */
 export default function Greeting({
   nickname,
   weather,
@@ -18,36 +37,53 @@ export default function Greeting({
   weather: WeatherInfo | null;
   bucket: DayBucket;
 }) {
-  const [visible, setVisible] = useState(true);
+  const [gone, setGone] = useState(false);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(false), 7400);
+    const timer = window.setTimeout(() => setGone(true), 8300);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const parts = useMemo(() => {
-    const name = nickname || "朋友";
-    const hour = new Date().getHours();
-    const current = bucketOf(new Date());
+  const lines = useMemo(() => {
+    const now = new Date();
+    const current = bucketOf(now);
     const greet = BUCKET_GREETING[current] ?? BUCKET_GREETING[bucket];
-    const hint = BUCKET_HINT[current] ?? "";
-    const period =
-      hour < 6 ? "凌晨" : hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
-    const date = `${new Date().getMonth() + 1}月${new Date().getDate()}日`;
+    const head = `${greet}，${nickname || "朋友"}`;
 
-    const line2: string[] = [];
+    const date = `今天 ${now.getMonth() + 1}月${now.getDate()}日 ${
+      WEEK[now.getDay()]
+    }`;
+
+    let body: string;
     if (weather?.ok) {
       const icon = WEATHER_ICON[weather.kind];
-      const temp = weather.temp !== null ? ` ${weather.temp}°C` : "";
-      line2.push(`${icon} ${weather.label}${temp}`);
+      const temp = weather.temp !== null ? `${weather.temp}°C，` : "";
+      const tip =
+        weather.kind === "clear" && !weather.isDay
+          ? CLEAR_NIGHT_TIP
+          : KIND_TIP[weather.kind] ?? "";
+      body = `${icon} ${weather.label} ${temp}${tip}`;
+    } else {
+      body = BUCKET_TIP[current] ?? "";
     }
-    if (hint) line2.push(hint);
-    line2.push(`${date} ${period}`);
-
-    return { head: `${greet}，${name}`, sub: line2.join(" · ") };
+    return { head, body: `${body}。${date}` };
   }, [nickname, weather, bucket]);
 
-  if (!visible) return null;
+  if (gone) return null;
+
+  const card = {
+    gridArea: "1 / 1",
+    borderRadius: "20px",
+    border: "1px solid rgba(129,140,248,0.32)",
+    boxShadow: "0 26px 64px -30px rgba(24,28,60,0.7)",
+    backdropFilter: "blur(14px)",
+    backgroundColor: (theme: { palette: { mode: string } }) =>
+      theme.palette.mode === "dark"
+        ? "rgba(33,37,66,0.86)"
+        : "rgba(255,255,255,0.92)",
+    width: "fit-content",
+    maxWidth: "100%",
+  };
 
   return (
     <Box
@@ -58,79 +94,55 @@ export default function Greeting({
         left: 0,
         right: 0,
         zIndex: 1300,
-        display: "flex",
-        justifyContent: "center",
+        display: "grid",
+        justifyItems: "center",
         pointerEvents: "none",
         padding: "0 16px",
-        "@keyframes fdToastPop": {
-          "0%": { opacity: 0, transform: "translateY(-150%) scale(0.96)" },
-          "7%": { opacity: 1, transform: "translateY(0) scale(1)" },
-          "10%": { transform: "translateY(-5px) scale(1)" },
-          "13%": { transform: "translateY(0) scale(1)" },
-          "88%": { opacity: 1, transform: "translateY(0) scale(1)" },
-          "100%": { opacity: 0, transform: "translateY(-130%) scale(0.97)" },
+        "@keyframes fdToastPlay": {
+          "0%": { opacity: 0, transform: "translateY(-160%) scale(0.96)" },
+          "10%": { opacity: 1, transform: "translateY(0) scale(1)" },
+          "13%": { transform: "translateY(-4px) scale(1)" },
+          "16%": { transform: "translateY(0) scale(1)" },
+          "84%": { opacity: 1, transform: "translateY(0) scale(1)" },
+          "100%": { opacity: 0, transform: "translateY(-140%) scale(0.97)" },
         },
       }}
     >
+      {/* 第一条：只到昵称 */}
       <Box
         sx={{
-          animation: "fdToastPop 7.2s cubic-bezier(.22,.68,.36,1) forwards",
-          maxWidth: 460,
-          width: "fit-content",
-          padding: "12px 20px 13px",
-          borderRadius: "18px",
-          border: "1px solid rgba(129,140,248,0.32)",
-          boxShadow: "0 24px 60px -28px rgba(28,32,66,0.65)",
-          backdropFilter: "blur(14px)",
-          backgroundColor: (theme) =>
-            theme.palette.mode === "dark"
-              ? "rgba(34,38,66,0.82)"
-              : "rgba(255,255,255,0.88)",
+          ...card,
+          animation: "fdToastPlay 3.3s cubic-bezier(.22,.68,.36,1) both",
+          padding: "14px 24px",
+          fontSize: 21,
+          fontWeight: 700,
+          letterSpacing: "0.4px",
+          whiteSpace: "nowrap",
+          color: (theme) =>
+            theme.palette.mode === "dark" ? "#f5f6ff" : "#1e2445",
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 1,
-            fontSize: 16,
-            fontWeight: 700,
-            letterSpacing: "0.2px",
-            color: (theme) =>
-              theme.palette.mode === "dark" ? "#f4f5ff" : "#1f2547",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          <Box
-            component="span"
-            sx={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              flex: "none",
-              background: "linear-gradient(135deg,#6366f1,#a855f7)",
-              boxShadow: "0 0 10px rgba(139,92,246,0.8)",
-            }}
-          />
-          {parts.head}
-        </Box>
-        <Box
-          sx={{
-            marginTop: "4px",
-            paddingLeft: "14px",
-            fontSize: 12.5,
-            lineHeight: 1.5,
-            color: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(226,230,255,0.72)"
-                : "rgba(45,52,92,0.68)",
-            wordBreak: "break-word",
-          }}
-        >
-          {parts.sub}
-        </Box>
+        {lines.head}
+      </Box>
+
+      {/* 第二条：天气 + 日期，接在第一条收回之后弹出 */}
+      <Box
+        sx={{
+          ...card,
+          animation:
+            "fdToastPlay 4.6s cubic-bezier(.22,.68,.36,1) 3.4s both",
+          padding: "13px 22px",
+          maxWidth: 520,
+          fontSize: 16,
+          fontWeight: 500,
+          lineHeight: 1.55,
+          color: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(230,234,255,0.9)"
+              : "rgba(38,45,84,0.82)",
+        }}
+      >
+        {lines.body}
       </Box>
     </Box>
   );
