@@ -108,6 +108,9 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
   if (!count && !flash) return null;
 
   const done = !count && flash;
+  // 只有“真的在传、但速度很低”时才显示跑马灯光效；正常速度就是普通读条
+  const transferring = active.some((task) => task.status === "in-progress");
+  const slow = transferring && speed < 250 * 1024;
   const kind = running?.type ?? active[0]?.type ?? "upload";
   const Icon =
     done || (!count && flash === "download")
@@ -234,8 +237,7 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
                 transition: "width .35s ease-out",
               }}
             />
-            {!done && (
-              <Box
+            {!done && slow && <Box
                 sx={{
                   position: "absolute",
                   inset: 0,
@@ -244,8 +246,7 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
                     "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)",
                   animation: "fdShimmer 1.5s linear infinite",
                 }}
-              />
-            )}
+              />}
           </Box>
           {!done && current && (
             <>
