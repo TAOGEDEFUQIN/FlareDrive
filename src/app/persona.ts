@@ -94,21 +94,21 @@ export function bucketOf(
 }
 
 export const BUCKET_GREETING: Record<DayBucket, string> = {
-  dawn: "凌晨好",
-  morning: "早上好",
-  noon: "中午好",
+  dawn: "已经这么晚了",
+  morning: "早上好呀",
+  noon: "中午啦",
   afternoon: "下午好",
-  dusk: "傍晚好",
+  dusk: "天快黑了",
   night: "晚上好",
 };
 
 export const BUCKET_HINT: Record<DayBucket, string> = {
-  dawn: "夜深了，忙完早点睡",
-  morning: "新的一天，从整理文件开始",
-  noon: "记得吃点东西再干活",
-  afternoon: "下午茶时间，别把效率透支",
-  dusk: "忙完早点收工",
-  night: "夜里安静，慢慢整理",
+  dawn: "这个点还没睡，别熬了",
+  morning: "新的一天，慢慢来就好",
+  noon: "先吃口热的，再忙",
+  afternoon: "喝口水，起身活动一下",
+  dusk: "忙完就收工吧",
+  night: "夜里安静，早点歇着",
 };
 
 /** 夜里与凌晨用深色主题（用户手动切换后以手动为准） */
@@ -119,3 +119,4 @@ export function prefersDark(
   const bucket = bucketOf(date, options);
   return bucket === "night" || bucket === "dawn";
 }
+

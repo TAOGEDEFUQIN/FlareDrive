@@ -1,52 +1,101 @@
 import { Box, Typography } from "@mui/material";
 import { useMemo } from "react";
-import { BUCKET_GREETING, BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
+import { BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
 import { WEATHER_ICON, WeatherInfo, WeatherKind, sunOf } from "./app/weather";
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-/** 按天气 + 气温 + 时段给一句贴身的话，和天气读数连成一整句 */
-function adviceFor(
+/** 第一行：像人说话那样开口，而不是「凌晨好」这种公文式问候 */
+const HEAD: Record<DayBucket, (name: string) => string> = {
+  dawn: (name) => `已经这么晚了，${name}`,
+  morning: (name) => `早上好呀，${name}`,
+  noon: (name) => `中午啦，${name}`,
+  afternoon: (name) => `下午好，${name}`,
+  dusk: (name) => `天快黑了，${name}`,
+  night: (name) => `晚上好，${name}`,
+};
+
+/** 第二行：天气现状 + 一句真正用得上的关心 */
+function copyOf(
   kind: WeatherKind,
   temp: number | null,
   isDay: boolean,
   bucket: DayBucket
-): string {
+): { scene: string; care: string } {
   const cold = temp !== null && temp <= 3;
   const cool = temp !== null && temp > 3 && temp <= 11;
-  const warm = temp !== null && temp >= 24 && temp < 30;
+  const warm = temp !== null && temp >= 22 && temp < 30;
   const hot = temp !== null && temp >= 30;
-  const dark = bucket === "night" || bucket === "dawn";
 
-  switch (kind) {
-    case "snow":
-      return cold ? "路面滑，裹厚点、走慢点" : "外面在飘雪，路上慢一点";
-    case "rain":
-      return cold || cool ? "又湿又冷，带伞再加件外套" : "出门记得带伞";
-    case "storm":
-      return "有雷雨，别在外面久留";
-    case "fog":
-      return "雾有点重，出门当心脚下";
-    case "overcast":
-      if (cold) return "天色沉、气温低，穿厚点再出门";
-      if (cool) return "云压得低，出门加件外套";
-      return dark ? "云层厚，今晚看不见星" : "天色沉，屋里待着更舒服";
-    case "cloudy":
-      if (cold) return "阴冷的天，出门多穿一件";
-      if (cool) return "云有点厚，风还算温和，记得加衣";
-      return hot ? "云里透光，注意补水" : "云有点厚，风还算温和";
-    case "clear":
-      if (!isDay) return cold ? "夜空很干净，就是冷，裹严实点" : "夜空很干净，出门添件衣服";
-      if (hot) return "日头很足，注意补水防晒";
-      if (cold) return "阳光好但很冷，别被太阳骗了";
-      if (warm) return "天很透亮，喝点水再忙";
-      return "天很透亮，适合出去走走";
-    default:
-      return BUCKET_HINT[bucket];
+  const scene: Record<WeatherKind, string> = {
+    clear: !isDay ? "夜空很干净" : hot ? "日头很足" : "天很透亮",
+    cloudy: "云有点厚",
+    overcast: "天色沉",
+    rain: "外面在下雨",
+    snow: "外面在飘雪",
+    fog: "起雾了",
+    storm: "外面在打雷",
+  };
+
+  const risk: Record<WeatherKind, string> = {
+    storm: "等雷雨过去再出门",
+    snow: cold ? "路面滑又冷，别急着出门" : "路上滑，慢一点走",
+    rain: cold || cool ? "又湿又冷，带伞再加件外套" : "出门记得带伞",
+    fog: "能见度低，出门当心脚下",
+    clear: "",
+    cloudy: "",
+    overcast: "",
+  };
+
+  const tempCare = hot
+    ? "注意补水，别在太阳下久待"
+    : cold
+    ? "外面挺冷，裹严实点"
+    : cool
+    ? "出门加件外套"
+    : warm
+    ? "喝点水再忙"
+    : "";
+
+  // 凌晨：天气不是重点，重点是把人劝去睡觉
+  if (bucket === "dawn") {
+    const wet =
+      kind === "snow" || kind === "rain" || kind === "storm"
+        ? `${scene[kind]}，`
+        : "";
+    return { scene: "", care: `${wet}别熬了，早点休息` };
   }
+
+  let care: string;
+  switch (bucket) {
+    case "night":
+      care = risk[kind] || (cold ? "夜里凉，早点歇着" : "早点歇着");
+      break;
+    case "noon":
+      care = risk[kind] || "先吃口热的再忙";
+      break;
+    case "afternoon":
+      care =
+        risk[kind] ||
+        (cold ? "外面挺冷，穿暖点" : "喝口水，别一直盯着屏幕");
+      break;
+    case "dusk":
+      care = [risk[kind] || tempCare, "忙完就收工吧"].filter(Boolean).join("，");
+      break;
+    default:
+      care = risk[kind] || tempCare || "路上慢些";
+  }
+
+  return { scene: scene[kind], care };
 }
 
-/** 常驻在页面左上角的问候：问候 + 昵称，下面一行把天气、气温、提醒与日期说成一句 */
+/** 夜里放晴不该顶着太阳图标 */
+function iconOf(kind: WeatherKind, isDay: boolean) {
+  if (kind === "clear" && !isDay) return "🌙";
+  return WEATHER_ICON[kind];
+}
+
+/** 常驻在页面左上角的问候：问候 + 昵称，下面一行把天气、气温与关心说成一整句 */
 export default function GreetingBar({
   nickname,
   weather,
@@ -61,8 +110,8 @@ export default function GreetingBar({
     const sun = sunOf(weather);
     const timeZone = weather?.timeZone;
     const current = bucketOf(now, { sun, timeZone });
-    const greet = BUCKET_GREETING[current] ?? BUCKET_GREETING[bucket];
     const name = nickname.trim() || "朋友";
+    const head = (HEAD[current] ?? HEAD[bucket])(name);
 
     const local = new Date(
       now.toLocaleString("en-US", timeZone ? { timeZone } : undefined)
@@ -74,26 +123,25 @@ export default function GreetingBar({
 
     let body: string;
     if (weather?.ok) {
-      const icon = WEATHER_ICON[weather.kind];
-      const reading =
-        weather.temp !== null
-          ? `此刻${weather.label}，${weather.temp}°C`
-          : `此刻${weather.label}`;
-      body = `${icon} ${reading}，${adviceFor(
+      const { scene, care } = copyOf(
         weather.kind,
         weather.temp,
         weather.isDay,
         current
-      )} · ${date}`;
+      );
+      const reading =
+        weather.temp !== null
+          ? `此刻${weather.label}，${weather.temp}°C`
+          : `此刻${weather.label}`;
+      const parts = [`${iconOf(weather.kind, weather.isDay)} ${reading}`];
+      if (scene) parts.push(scene);
+      if (care) parts.push(care);
+      body = `${parts.join("，")} · ${date}`;
     } else {
-      body = `${BUCKET_HINT[current]} · ${date}`;
+      body = `${BUCKET_HINT[current] ?? BUCKET_HINT[bucket]} · ${date}`;
     }
 
-    return {
-      head: `${greet}，${name}`,
-      body,
-      initial: name.slice(0, 1).toUpperCase(),
-    };
+    return { head, body, initial: name.slice(0, 1).toUpperCase() };
   }, [nickname, weather, bucket]);
 
   return (
