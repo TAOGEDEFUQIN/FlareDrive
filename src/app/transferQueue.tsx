@@ -185,6 +185,7 @@ export function TransferQueueProvider({
       signal: controller.signal,
       session: sessions.current.get(taskId),
       onSession: (session) => sessions.current.set(taskId, session),
+      floorLoaded: next.loaded,
     })
       .then(() => {
         sessions.current.delete(taskId);

@@ -346,6 +346,8 @@ export async function multipartUpload(
     signal?: AbortSignal;
     session?: UploadSession;
     onSession?: (session: UploadSession) => void;
+    /** 续传时的显示下限：进度条只往前不倒退 */
+    floorLoaded?: number;
   }
 ) {
   const headers = options?.headers || {};
@@ -387,6 +389,17 @@ export async function multipartUpload(
   const checkpoint = () => {
     if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
   };
+  // 续传时进度条不倒退：以“上次显示过的进度”和“已完成分片”二者较大值作为下限
+  const floorLoaded = Math.max(
+    options?.floorLoaded ?? 0,
+    partsLoaded.reduce((a, b) => a + b, 0)
+  );
+  if (floorLoaded > 0) {
+    options?.onUploadProgress?.({
+      loaded: Math.min(floorLoaded, file.size),
+      total: file.size,
+    });
+  }
 
   // 进度上报节流：并行分片时每个分片都会高频回调，这里合并到 ~7 次/秒
   let lastReportAt = 0;
@@ -396,7 +409,7 @@ export async function multipartUpload(
     lastReportAt = now;
     const loaded = partsLoaded.reduce((a, b) => a + b, 0);
     options?.onUploadProgress?.({
-      loaded: Math.min(loaded, file.size),
+      loaded: Math.min(Math.max(loaded, floorLoaded), file.size),
       total: file.size,
     });
   };
@@ -551,12 +564,14 @@ export async function processTransferTask({
   signal,
   session,
   onSession,
+  floorLoaded,
 }: {
   task: TransferTask;
   onTaskProgress?: (event: { loaded: number; total: number }) => void;
   signal?: AbortSignal;
   session?: UploadSession;
   onSession?: (session: UploadSession) => void;
+  floorLoaded?: number;
 }) {
   const { remoteKey, file } = task;
 
@@ -606,6 +621,7 @@ export async function processTransferTask({
       signal,
       session,
       onSession,
+      floorLoaded,
     });
   }
 

@@ -1,11 +1,18 @@
-import { Box, ButtonBase, Typography } from "@mui/material";
+import { Box, ButtonBase, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import {
   CloudDownload as CloudDownloadIcon,
   CloudDone as CloudDoneIcon,
   CloudUpload as CloudUploadIcon,
+  Close as CloseIcon,
+  Pause as PauseIcon,
+  PlayArrow as PlayArrowIcon,
 } from "@mui/icons-material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TransferTask, useTransferQueue } from "./app/transferQueue";
+import {
+  TransferTask,
+  useTransferActions,
+  useTransferQueue,
+} from "./app/transferQueue";
 import { humanReadableSize } from "./app/utils";
 
 export function summarize(tasks: TransferTask[]) {
@@ -65,6 +72,7 @@ const shimmerKeyframes = {
 
 export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
   const tasks = useTransferQueue();
+  const { pause, resume, cancel } = useTransferActions();
   const { active, count, percent } = summarize(tasks);
   const speed = useAggregateSpeed(tasks);
   const [flash, setFlash] = useState<"upload" | "download" | null>(null);
@@ -72,6 +80,12 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
   const lastKind = useRef<"upload" | "download">("upload");
 
   const running = active.find((task) => task.status === "in-progress");
+  // 进度条右侧按钮作用于“当前这一个”：正在跑的 > 暂停的 > 排队的
+  const current =
+    running ??
+    active.find((task) => task.status === "paused") ??
+    active.find((task) => task.status === "pending") ??
+    active[0];
 
   useEffect(() => {
     if (count > 0) {
@@ -192,43 +206,92 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
           </Typography>
         </Box>
 
-        <Box
-          sx={{
-            position: "relative",
-            marginTop: "6px",
-            height: 6,
-            borderRadius: 3,
-            overflow: "hidden",
-            backgroundColor: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(255,255,255,0.09)"
-                : "rgba(99,102,241,0.12)",
-          }}
-        >
+        <Stack direction="row" alignItems="center" spacing={0.6} sx={{ marginTop: "6px" }}>
           <Box
             sx={{
-              height: "100%",
-              width: `${done ? 100 : Math.max(percent, 2)}%`,
+              position: "relative",
+              flexGrow: 1,
+              height: 6,
               borderRadius: 3,
-              backgroundImage: done
-                ? "linear-gradient(90deg,#22c55e,#4ade80)"
-                : "linear-gradient(90deg,#6366f1,#8b5cf6,#a855f7)",
-              transition: "width .35s ease-out",
+              overflow: "hidden",
+              backgroundColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.09)"
+                  : "rgba(99,102,241,0.12)",
             }}
-          />
-          {!done && (
+          >
             <Box
               sx={{
-                position: "absolute",
-                inset: 0,
-                width: "40%",
-                background:
-                  "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)",
-                animation: "fdShimmer 1.5s linear infinite",
+                height: "100%",
+                width: `${done ? 100 : Math.max(percent, 2)}%`,
+                borderRadius: 3,
+                backgroundImage: done
+                  ? "linear-gradient(90deg,#22c55e,#4ade80)"
+                  : "linear-gradient(90deg,#6366f1,#8b5cf6,#a855f7)",
+                transition: "width .35s ease-out",
               }}
             />
+            {!done && (
+              <Box
+                sx={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "40%",
+                  background:
+                    "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)",
+                  animation: "fdShimmer 1.5s linear infinite",
+                }}
+              />
+            )}
+          </Box>
+          {!done && current && (
+            <>
+              {(current.status === "in-progress" || current.status === "pending") &&
+                current.type === "upload" && (
+                  <Tooltip title="暂停（可续传）">
+                    <IconButton
+                      size="small"
+                      sx={{ p: 0.3 }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        pause(current.id);
+                      }}
+                    >
+                      <PauseIcon sx={{ fontSize: 17 }} />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              {(current.status === "paused" || current.status === "failed") && (
+                <Tooltip title="继续">
+                  <IconButton
+                    size="small"
+                    sx={{ p: 0.3 }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      resume(current.id);
+                    }}
+                  >
+                    <PlayArrowIcon sx={{ fontSize: 17 }} />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {current.status !== "canceled" && (
+                <Tooltip title="停止当前任务">
+                  <IconButton
+                    size="small"
+                    sx={{ p: 0.3 }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      cancel(current.id);
+                    }}
+                  >
+                    <CloseIcon sx={{ fontSize: 17 }} />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </>
           )}
-        </Box>
+        </Stack>
       </Box>
 
       <Typography

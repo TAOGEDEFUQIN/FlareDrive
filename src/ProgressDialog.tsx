@@ -170,7 +170,7 @@ function ProgressDialog({
 }) {
   const [tab, setTab] = useState(1);
   const transferQueue: TransferTask[] = useTransferQueue();
-  const { pause, resume, clearFinished } = useTransferActions();
+  const { clearFinished } = useTransferActions();
   const { partMB, concurrency } = uploadTuning();
   const { concurrency: dlConcurrency } = downloadTuning();
 
@@ -208,44 +208,9 @@ function ProgressDialog({
         </DialogContent>
       )}
       <Box sx={{ px: 3, pb: 2 }}>
-        <Stack direction="row" spacing={1} sx={{ mb: 1.2 }}>
+        <Box sx={{ display: "flex", justifyContent: "center", mb: 1.2 }}>
           <Button
             size="small"
-            fullWidth
-            startIcon={<PauseIcon />}
-            disabled={
-              !transferQueue.some((task) =>
-                ["pending", "in-progress"].includes(task.status)
-              )
-            }
-            onClick={() =>
-              transferQueue
-                .filter((task) => ["pending", "in-progress"].includes(task.status))
-                .forEach((task) => pause(task.id))
-            }
-          >
-            全部暂停
-          </Button>
-          <Button
-            size="small"
-            fullWidth
-            startIcon={<PlayArrowIcon />}
-            disabled={
-              !transferQueue.some((task) =>
-                ["paused", "failed"].includes(task.status)
-              )
-            }
-            onClick={() =>
-              transferQueue
-                .filter((task) => ["paused", "failed"].includes(task.status))
-                .forEach((task) => resume(task.id))
-            }
-          >
-            全部继续
-          </Button>
-          <Button
-            size="small"
-            fullWidth
             disabled={
               !transferQueue.some((task) =>
                 ["completed", "failed", "canceled"].includes(task.status)
@@ -255,7 +220,7 @@ function ProgressDialog({
           >
             清空结束项
           </Button>
-        </Stack>
+        </Box>
         <Alert severity="info" icon={false} sx={{ py: 0.2 }}>
           <Typography variant="caption">
             上传：{partMB} MB 分片 × 最多 {concurrency} 路（会按实时网速自动升降）；
