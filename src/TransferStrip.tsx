@@ -9,8 +9,8 @@ import { TransferTask, useTransferQueue } from "./app/transferQueue";
 import { humanReadableSize } from "./app/utils";
 
 export function summarize(tasks: TransferTask[]) {
-  const active = tasks.filter(
-    (task) => task.status === "pending" || task.status === "in-progress"
+  const active = tasks.filter((task) =>
+    ["pending", "in-progress", "paused"].includes(task.status)
   );
   const total = active.reduce((sum, task) => sum + task.total, 0);
   const loaded = active.reduce(
@@ -109,6 +109,8 @@ export default function TransferStrip({ onOpen }: { onOpen: () => void }) {
     ? `${running.type === "download" ? "正在下载" : "正在上传"} ${running.name}${
         count > 1 ? `（还有 ${count - 1} 个排队）` : ""
       }`
+    : active.length > 0 && active.every((task) => task.status === "paused")
+    ? `已暂停 · ${count} 个任务（点击继续）`
     : `等待中 · ${count} 个任务`;
 
   const detail = done

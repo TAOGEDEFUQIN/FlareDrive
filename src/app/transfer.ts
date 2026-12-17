@@ -308,6 +308,32 @@ function watchStall(controller: AbortController, tick: () => number) {
   }, 3000);
 }
 
+/** 用户主动暂停时抛出的标记错误，队列据此把任务置为“已暂停” */
+export const PAUSED_MESSAGE = "已暂停";
+
+export function isPausedError(error: unknown) {
+  return asError(error).message === PAUSED_MESSAGE;
+}
+
+/** 放弃一次分片上传：释放已经占用的分片空间（对应 S3 的 AbortMultipartUpload） */
+export async function abortMultipartUpload(key: string, uploadId: string) {
+  const params = new URLSearchParams({ uploadId });
+  try {
+    await fetch(`/webdav/${encodeKey(key)}?${params}`, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (error) {
+    // 清理失败不影响用户继续操作，留待 R2 生命周期规则兜底
+  }
+}
+
+/** 分片上传的中途状态，暂停后再继续时用它跳过已经传完的分片 */
+export interface UploadSession {
+  uploadId: string;
+  parts: { partNumber: number; etag: string }[];
+}
+
 export async function multipartUpload(
   key: string,
   file: File,
@@ -317,24 +343,50 @@ export async function multipartUpload(
       loaded: number;
       total: number;
     }) => void;
+    signal?: AbortSignal;
+    session?: UploadSession;
+    onSession?: (session: UploadSession) => void;
   }
 ) {
   const headers = options?.headers || {};
   headers["content-type"] = file.type || "application/octet-stream";
+  const signal = options?.signal;
 
   const { partSize, concurrency } = uploadTuning();
-  const uploadResponse = await fetch(`/webdav/${encodeKey(key)}?uploads`, {
-    headers,
-    method: "POST",
-  });
-  if (!uploadResponse.ok)
-    throw new Error(`创建分片任务失败：HTTP ${uploadResponse.status}`);
-  const { uploadId } = await uploadResponse.json<{ uploadId: string }>();
   const totalChunks = Math.max(1, Math.ceil(file.size / partSize));
 
-  const parts = Array.from({ length: totalChunks }, (_, i) => i + 1);
+  // 续传：沿用上次的 uploadId 和已完成分片
+  let uploadId = options?.session?.uploadId;
+  if (!uploadId) {
+    const uploadResponse = await fetch(`/webdav/${encodeKey(key)}?uploads`, {
+      headers,
+      method: "POST",
+    });
+    if (!uploadResponse.ok)
+      throw new Error(`创建分片任务失败：HTTP ${uploadResponse.status}`);
+    uploadId = (await uploadResponse.json<{ uploadId: string }>()).uploadId;
+  }
+
   const partsLoaded = new Array<number>(totalChunks + 1).fill(0);
   const uploadRecords = new Map<number, { partNumber: number; etag: string }>();
+  for (const record of options?.session?.parts ?? []) {
+    uploadRecords.set(record.partNumber, record);
+    partsLoaded[record.partNumber] = Math.min(
+      partSize,
+      file.size - (record.partNumber - 1) * partSize
+    );
+  }
+  const publishSession = () => {
+    options?.onSession?.({
+      uploadId: uploadId!,
+      parts: Array.from(uploadRecords.values()),
+    });
+  };
+  publishSession();
+
+  const checkpoint = () => {
+    if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
+  };
 
   // 进度上报节流：并行分片时每个分片都会高频回调，这里合并到 ~7 次/秒
   let lastReportAt = 0;
@@ -356,7 +408,7 @@ export async function multipartUpload(
     );
     const searchParams = new URLSearchParams({
       partNumber: partNumber.toString(),
-      uploadId,
+      uploadId: uploadId!,
     });
     const uploadUrl = `/webdav/${encodeKey(key)}?${searchParams}`;
     const stall = { at: performance.now() };
@@ -372,9 +424,12 @@ export async function multipartUpload(
 
     let lastError: Error | null = null;
     for (let attempt = 1; attempt <= 5; attempt += 1) {
+      checkpoint();
       // 弱网/热点常见“卡住不动”：30 秒没有新进度就主动掐断重来
       const controller = new AbortController();
       const watchdog = watchStall(controller, () => stall.at);
+      const onPause = () => controller.abort();
+      signal?.addEventListener("abort", onPause);
       stall.at = performance.now();
       try {
         const response = await xhrFetch(uploadUrl, {
@@ -392,6 +447,7 @@ export async function multipartUpload(
           if (!etag) throw new Error(`分片 ${partNumber} 未返回 ETag`);
           const record = { partNumber, etag };
           uploadRecords.set(partNumber, record);
+          publishSession();
           return record;
         }
         lastError = new Error(
@@ -403,14 +459,22 @@ export async function multipartUpload(
       } catch (error) {
         lastError = asError(error);
         if (lastError.message.includes("未返回 ETag")) throw lastError;
+        // 用户点了暂停：立刻退出，不再走重试
+        if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
       } finally {
         window.clearInterval(watchdog);
+        signal?.removeEventListener("abort", onPause);
       }
       partsLoaded[partNumber] = 0;
       await sleep(backoffDelay(attempt));
     }
     throw lastError ?? new Error(`分片 ${partNumber} 上传失败`);
   };
+
+  // 续传时只传还没成功的分片
+  const parts = Array.from({ length: totalChunks }, (_, i) => i + 1).filter(
+    (partNumber) => !uploadRecords.has(partNumber)
+  );
 
   try {
     await runPool(
@@ -423,8 +487,9 @@ export async function multipartUpload(
     const uploadedParts = Array.from(uploadRecords.values()).sort(
       (a, b) => a.partNumber - b.partNumber
     );
-    if (uploadedParts.length !== parts.length)
+    if (uploadedParts.length !== totalChunks)
       throw new Error("部分分片未成功上传，请重试");
+    checkpoint();
     const completeParams = new URLSearchParams({ uploadId });
     const response = await fetch(`/webdav/${encodeKey(key)}?${completeParams}`, {
       method: "POST",
@@ -434,7 +499,7 @@ export async function multipartUpload(
     reportProgress(true);
     return response;
   } catch (error) {
-    // 注意：这里不主动 DELETE，避免误删同名旧文件
+    // 暂停时保留服务端 uploadId，继续时接着传；取消由队列显式 abort
     reportProgress(true);
     throw asError(error);
   }
@@ -483,14 +548,26 @@ export async function createFolder(cwd: string, folderName: string) {
 export async function processTransferTask({
   task,
   onTaskProgress,
+  signal,
+  session,
+  onSession,
 }: {
   task: TransferTask;
   onTaskProgress?: (event: { loaded: number; total: number }) => void;
+  signal?: AbortSignal;
+  session?: UploadSession;
+  onSession?: (session: UploadSession) => void;
 }) {
   const { remoteKey, file } = task;
 
   if (task.type === "download") {
-    return await downloadToHandle(remoteKey, task.total, task.handle!, onTaskProgress);
+    return await downloadToHandle(
+      remoteKey,
+      task.total,
+      task.handle!,
+      onTaskProgress,
+      signal
+    );
   }
 
   if (task.type !== "upload" || !file) throw new Error("Invalid task");
@@ -526,6 +603,9 @@ export async function processTransferTask({
     return await multipartUpload(remoteKey, file, {
       headers,
       onUploadProgress: onTaskProgress,
+      signal,
+      session,
+      onSession,
     });
   }
 
@@ -533,12 +613,14 @@ export async function processTransferTask({
   const uploadUrl = `${WEBDAV_ENDPOINT}${encodeKey(remoteKey)}`;
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
+    if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
     try {
       const response = await xhrFetch(uploadUrl, {
         method: "PUT",
         headers,
         body: file,
         timeout: 180000,
+        signal,
         onUploadProgress: (event) =>
           onTaskProgress?.({ loaded: event.loaded, total: file.size }),
       });
@@ -547,6 +629,7 @@ export async function processTransferTask({
       if (!(response.status >= 500 || response.status === 429)) break;
     } catch (error) {
       lastError = asError(error);
+      if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
     }
     await sleep(backoffDelay(attempt));
   }
@@ -574,7 +657,8 @@ export async function downloadToHandle(
   key: string,
   size: number,
   handle: SaveFileHandle,
-  onProgress?: (event: { loaded: number; total: number }) => void
+  onProgress?: (event: { loaded: number; total: number }) => void,
+  signal?: AbortSignal
 ) {
   const { chunkSize, concurrency } = downloadTuning();
   const total = size;
@@ -595,6 +679,7 @@ export async function downloadToHandle(
     const expected = end - start + 1;
     let lastError: Error | null = null;
     for (let attempt = 1; attempt <= 4; attempt += 1) {
+      if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
       try {
         const response = await fetchWithTimeout(
           url,
@@ -617,6 +702,7 @@ export async function downloadToHandle(
           throw lastError;
       } catch (error) {
         lastError = asError(error);
+        if (signal?.aborted) throw new Error(PAUSED_MESSAGE);
       }
       await sleep(backoffDelay(attempt, 500));
     }
@@ -630,6 +716,7 @@ export async function downloadToHandle(
     try {
       await writeRange(start, end);
     } catch (error) {
+      if (isPausedError(error)) throw error;
       const small = 1000 * 1000;
       for (let offset = start; offset <= end; offset += small) {
         const subEnd = Math.min(end, offset + small - 1);
