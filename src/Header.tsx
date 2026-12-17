@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import {
   Check as CheckIcon,
+  Close as CloseIcon,
   CloudDownload as CloudDownloadIcon,
   CloudUpload as CloudUploadIcon,
   CreateNewFolder as CreateNewFolderIcon,
@@ -88,6 +89,7 @@ function Header({
   onCleanup: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
 
   return (
@@ -95,10 +97,11 @@ function Header({
       disableGutters
       data-fd="toolbar"
       sx={{
-        gap: 1,
-        rowGap: 1,
-        margin: { xs: "10px 14px 10px", sm: "12px 18px 12px" },
-        padding: { xs: "8px 10px", sm: "10px 14px" },
+        gap: { xs: 0.75, sm: 1 },
+        rowGap: { xs: 0.75, sm: 1 },
+        margin: { xs: "8px 12px", sm: "12px 18px 12px" },
+        padding: { xs: "6px 8px", sm: "10px 14px" },
+        "& .MuiIconButton-root": { padding: { xs: "6px", sm: "8px" } },
         minHeight: "auto",
         flexWrap: { xs: "wrap", sm: "nowrap" },
         borderRadius: "20px",
@@ -155,14 +158,15 @@ function Header({
 
       <Box
         sx={{
-          display: "flex",
+          display: { xs: searchOpen ? "flex" : "none", sm: "flex" },
           alignItems: "center",
           gap: 1,
           flexGrow: 1,
-          order: { xs: 1, sm: 0 },
+          order: { xs: 3, sm: 0 },
           flexBasis: { xs: "100%", sm: "auto" },
           minWidth: 0,
-          padding: "3px 14px",
+          padding: { xs: "2px 12px", sm: "3px 14px" },
+          height: { xs: 38, sm: "auto" },
           borderRadius: 999,
           backgroundColor: (theme) =>
             theme.palette.mode === "dark"
@@ -179,6 +183,7 @@ function Header({
         <SearchIcon fontSize="small" sx={{ color: "text.secondary" }} />
         <InputBase
           fullWidth
+          autoFocus={searchOpen}
           placeholder="搜索文件或文件夹…"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -191,6 +196,15 @@ function Header({
           <CreateNewFolderIcon />
         </IconButton>
       </Tooltip>
+
+      {/* 手机上搜索收成一个图标，点开才展开输入框，省下一整行高度 */}
+      <IconButton
+        aria-label="搜索"
+        onClick={() => setSearchOpen((open) => !open)}
+        sx={{ display: { xs: "inline-flex", sm: "none" } }}
+      >
+        {searchOpen ? <CloseIcon /> : <SearchIcon />}
+      </IconButton>
 
       <Tooltip title={view === "grid" ? "切换为列表" : "切换为卡片"}>
         <IconButton
@@ -346,4 +360,5 @@ function Header({
 }
 
 export default Header;
+
 

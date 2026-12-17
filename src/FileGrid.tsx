@@ -424,9 +424,12 @@ function FileGrid({
           view === "grid"
             ? {
                 display: "grid",
-                gridTemplateColumns:
-                  "repeat(auto-fill, minmax(228px, 1fr))",
-                gap: "10px",
+                gridTemplateColumns: {
+                  xs: "repeat(2, minmax(0, 1fr))",
+                  sm: "repeat(auto-fill, minmax(200px, 1fr))",
+                  md: "repeat(auto-fill, minmax(232px, 1fr))",
+                },
+                gap: { xs: "8px", sm: "10px" },
                 paddingBottom: "96px",
               }
             : {
@@ -615,13 +618,13 @@ function FileGrid({
               sx={{
                 ...commonSx,
                 ...dragStateSx,
-                borderRadius: "18px",
-                padding: "14px",
-                minHeight: 132,
+                borderRadius: { xs: "14px", sm: "18px" },
+                padding: { xs: "10px", sm: "14px" },
+                minHeight: { xs: 106, sm: 132 },
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                gap: "12px",
+                gap: { xs: "8px", sm: "12px" },
                 cursor: "default",
                 touchAction: "pan-y",
               }}
@@ -629,9 +632,9 @@ function FileGrid({
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>
                 <Box
                   sx={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: "15px",
+                    width: { xs: 40, sm: 52 },
+                    height: { xs: 40, sm: 52 },
+                    borderRadius: { xs: "12px", sm: "15px" },
                     display: "grid",
                     placeItems: "center",
                     overflow: "hidden",
@@ -662,9 +665,9 @@ function FileGrid({
               <Box sx={{ minWidth: 0 }}>
                 <Typography
                   sx={{
-                    fontSize: 14,
+                    fontSize: { xs: 12.8, sm: 14 },
                     fontWeight: 600,
-                    lineHeight: 1.4,
+                    lineHeight: 1.35,
                     display: "-webkit-box",
                     WebkitLineClamp: 2,
                     WebkitBoxOrient: "vertical",
@@ -675,7 +678,14 @@ function FileGrid({
                   {extractFilename(file.key)}
                 </Typography>
                 <Typography
-                  sx={{ fontSize: 12, color: "text.secondary", marginTop: "4px" }}
+                  sx={{
+                    fontSize: { xs: 10.5, sm: 12 },
+                    color: "text.secondary",
+                    marginTop: { xs: "2px", sm: "4px" },
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
                 >
                   {isDirectory(file) ? "文件夹" : humanReadableSize(file.size)}
                   {" · "}
