@@ -8,6 +8,7 @@ import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
 import TransferStrip, { summarize } from "./TransferStrip";
 import Greeting, { Ambient } from "./Greeting";
+import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import {
   TransferQueueProvider,
@@ -299,6 +300,7 @@ function App() {
           {nickname && !askName && (
             <Greeting nickname={nickname} weather={weather} bucket={bucket} />
           )}
+          <MediaViewer />
           <NameDialog
             open={askName}
             title={nickname ? "修改昵称" : "给自己起个名字"}

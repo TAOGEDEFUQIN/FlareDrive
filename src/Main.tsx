@@ -29,6 +29,7 @@ import FileGrid, {
 } from "./FileGrid";
 import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
+import { mediaKindOf, openMediaViewer } from "./MediaViewer";
 import { NameDialog, ConfirmDialog, MoveFolderDialog, FolderOption } from "./Dialogs";
 import { downloadFile, openFile } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
@@ -447,15 +448,35 @@ function Main({
     [downloadEnqueue, onError]
   );
 
+  const mediaItems = useMemo(
+    () =>
+      visibleFiles
+        .filter((file) => !isDirectory(file))
+        .map((file) => {
+          const kind = mediaKindOf(file.key);
+          return kind
+            ? { key: file.key, name: extractFilename(file.key), kind }
+            : null;
+        })
+        .filter((item): item is NonNullable<typeof item> => Boolean(item)),
+    [visibleFiles]
+  );
+
   const handleOpen = useCallback(
     (file: FileItem) => {
       if (isDirectory(file)) {
         navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
         return;
       }
+      // 视频 / 音频 / 图片走站内播放器，其它类型仍交给浏览器
+      if (mediaKindOf(file.key)) {
+        const at = mediaItems.findIndex((item) => item.key === file.key);
+        openMediaViewer(mediaItems, at < 0 ? 0 : at);
+        return;
+      }
       openFile(file.key).catch(onError);
     },
-    [navigate, onError]
+    [navigate, onError, mediaItems]
   );
 
   const handleShare = useCallback((file: FileItem) => {
