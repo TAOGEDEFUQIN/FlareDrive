@@ -7,7 +7,8 @@ import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
 import TransferStrip, { summarize } from "./TransferStrip";
-import Greeting, { Ambient } from "./Greeting";
+import { Ambient } from "./Greeting";
+import GreetingBar from "./GreetingBar";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
@@ -24,6 +25,7 @@ import {
   writeNickname,
 } from "./app/persona";
 import { WeatherInfo, fetchWeather } from "./app/weather";
+import { loadRemoteNickname, saveRemoteNickname } from "./app/profile";
 import { buildTheme, pageBackground, Scene, ThemeMode } from "./theme";
 
 function readStored<T extends string>(key: string, fallback: T): T {
@@ -47,6 +49,8 @@ function Workspace({
   onError,
   nickname,
   onRenameNickname,
+  weather,
+  bucket,
 }: {
   mode: ThemeMode;
   onToggleMode: () => void;
@@ -60,6 +64,8 @@ function Workspace({
   onError: (error: Error) => void;
   nickname: string;
   onRenameNickname: () => void;
+  weather: WeatherInfo | null;
+  bucket: DayBucket;
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
@@ -91,6 +97,7 @@ function Workspace({
         boxSizing: "border-box",
       }}
     >
+      <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
       <Header
         search={search}
         onSearchChange={setSearch}
@@ -190,9 +197,22 @@ function App() {
     };
   }, [authed]);
 
-  // 第一次进来先问名字
+  // 只有真正没有昵称时才问一次：本地没有就尝试从桶里的配置读回来
   useEffect(() => {
-    if (authed && !readNickname()) setAskName(true);
+    if (!authed || readNickname()) return;
+    let alive = true;
+    loadRemoteNickname().then((remote) => {
+      if (!alive) return;
+      if (remote) {
+        writeNickname(remote);
+        setNickname(remote);
+      } else {
+        setAskName(true);
+      }
+    });
+    return () => {
+      alive = false;
+    };
   }, [authed]);
 
   useEffect(() => {
@@ -200,6 +220,19 @@ function App() {
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () =>
       window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+
+  // 首次进入时按「问候 → 工具栏 → 路径 → 文件」的顺序依次入场
+  useEffect(() => {
+    document.body.classList.add("fd-intro");
+    const timer = window.setTimeout(
+      () => document.body.classList.remove("fd-intro"),
+      1800
+    );
+    return () => {
+      window.clearTimeout(timer);
+      document.body.classList.remove("fd-intro");
+    };
   }, []);
 
   // 开始并行下载时自动弹出传输面板，方便看进度与速度
@@ -212,6 +245,7 @@ function App() {
     if (!name) return;
     setNameBusy(true);
     writeNickname(name);
+    saveRemoteNickname(name);
     setNickname(name);
     setAskName(false);
     setNameBusy(false);
@@ -234,10 +268,22 @@ function App() {
               "0%": { opacity: 0, transform: "translateY(12px) scale(0.985)" },
               "100%": { opacity: 1, transform: "translateY(0) scale(1)" },
             },
+            /* 整块元素从上方轻轻落下（问候栏、工具栏、面包屑） */
+            "@keyframes fdGreetIn": {
+              "0%": { opacity: 0, transform: "translateY(-14px) scale(0.98)" },
+              "100%": { opacity: 1, transform: "translateY(0) scale(1)" },
+            },
+            "@keyframes fdAvatarPop": {
+              "0%": { opacity: 0, transform: "scale(0.6) rotate(-8deg)" },
+              "100%": { opacity: 1, transform: "scale(1) rotate(0deg)" },
+            },
+            "@keyframes fdLineIn": {
+              "0%": { opacity: 0, transform: "translateY(8px)" },
+              "100%": { opacity: 1, transform: "translateY(0)" },
+            },
             ".fd-grid-item": {
               animation: "fdRise .42s cubic-bezier(.22,.68,.36,1) both",
             },
-            ".fd-grid-item:nth-of-type(1)": { animationDelay: "0ms" },
             ".fd-grid-item:nth-of-type(2)": { animationDelay: "35ms" },
             ".fd-grid-item:nth-of-type(3)": { animationDelay: "70ms" },
             ".fd-grid-item:nth-of-type(4)": { animationDelay: "105ms" },
@@ -245,6 +291,15 @@ function App() {
             ".fd-grid-item:nth-of-type(6)": { animationDelay: "175ms" },
             ".fd-grid-item:nth-of-type(7)": { animationDelay: "210ms" },
             ".fd-grid-item:nth-of-type(n+8)": { animationDelay: "245ms" },
+            /* 首次进入时，卡片排在问候栏、工具栏、面包屑之后依次浮现 */
+            ".fd-intro .fd-grid-item:nth-of-type(1)": { animationDelay: "400ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(2)": { animationDelay: "435ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(3)": { animationDelay: "470ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(4)": { animationDelay: "505ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(5)": { animationDelay: "540ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "575ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "610ms" },
+            ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "645ms" },
             "@keyframes fdBreathe": {
               "0%,100%": { transform: "scale(1)", boxShadow: "0 18px 36px -16px rgba(99,102,241,0.85)" },
               "50%": { transform: "scale(1.035)", boxShadow: "0 22px 44px -14px rgba(139,92,246,0.9)" },
@@ -256,6 +311,7 @@ function App() {
               ".fd-grid-item, .MuiFab-root, .MuiFab-root *": {
                 animation: "none !important",
               },
+              ".fd-enter, .fd-enter *": { animation: "none !important" },
             },
           },
         ]}
@@ -300,10 +356,9 @@ function App() {
             setSearch={setSearch}
             onLogout={handleLogout}
             onError={setError}
+            weather={weather}
+            bucket={bucket}
           />
-          {nickname && !askName && (
-            <Greeting nickname={nickname} weather={weather} bucket={bucket} />
-          )}
           <MediaViewer />
           <NameDialog
             open={askName}

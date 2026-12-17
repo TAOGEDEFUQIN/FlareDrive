@@ -95,10 +95,13 @@ function Header({
       disableGutters
       sx={{
         gap: 1,
-        padding: "10px 14px",
-        margin: "18px 18px 12px",
+        rowGap: 1,
+        margin: { xs: "10px 14px 10px", sm: "12px 18px 12px" },
+        padding: { xs: "8px 10px", sm: "10px 14px" },
         minHeight: "auto",
+        flexWrap: { xs: "wrap", sm: "nowrap" },
         borderRadius: "20px",
+        animation: "fdGreetIn .55s cubic-bezier(.22,.68,.36,1) .16s both",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(24,27,45,0.72)"
@@ -134,7 +137,7 @@ function Header({
       {nickname && (
         <Typography
           sx={{
-            display: { xs: "none", md: "block" },
+            display: { xs: "none", lg: "block" },
             whiteSpace: "nowrap",
             fontSize: 12,
             fontWeight: 600,
@@ -155,6 +158,8 @@ function Header({
           alignItems: "center",
           gap: 1,
           flexGrow: 1,
+          order: { xs: 1, sm: 0 },
+          flexBasis: { xs: "100%", sm: "auto" },
           minWidth: 0,
           padding: "3px 14px",
           borderRadius: 999,
