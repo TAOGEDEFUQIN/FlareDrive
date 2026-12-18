@@ -1,19 +1,8 @@
 import { ThemeProvider } from "@mui/material/styles";
-import {
-  CssBaseline,
-  GlobalStyles,
-  Snackbar,
-  Stack,
-  Box,
-  IconButton,
-  Menu,
-  Tooltip,
-} from "@mui/material";
-import { MoreHoriz as MoreHorizIcon } from "@mui/icons-material";
+import { CssBaseline, GlobalStyles, Snackbar, Stack, Box } from "@mui/material";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { SortKey, ViewMode } from "./Header";
-import AccountMenuItems from "./AccountMenu";
 import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
@@ -80,7 +69,6 @@ function Workspace({
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
-  const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
   const tasks = useTransferQueue();
   const { count, percent, active } = summarize(tasks);
   const transferType =
@@ -109,13 +97,13 @@ function Workspace({
         boxSizing: "border-box",
       }}
     >
-      {/* 第一行：问候本身就是按钮（点开＝存储 + 账号菜单），右上角只留「···」 */}
+      {/* 第一行：只有问候框，它就是唯一的菜单入口（存储 + 账号相关） */}
       <Box
         data-fd="topbar"
         sx={{
           display: "flex",
           alignItems: "flex-start",
-          justifyContent: "space-between",
+          justifyContent: "flex-start",
           gap: 1,
         }}
       >
@@ -125,8 +113,6 @@ function Workspace({
           bucket={bucket}
           mode={mode}
           onToggleMode={onToggleMode}
-          sort={sort}
-          onSortChange={setSort}
           onRenameNickname={onRenameNickname}
           onOpenShares={() =>
             window.dispatchEvent(new Event("flaredrive:open-shares"))
@@ -139,60 +125,6 @@ function Workspace({
             )
           }
         />
-
-        <Tooltip title={nickname ? `${nickname} · 更多` : "更多"}>
-          <IconButton
-            aria-label="更多"
-            onClick={(e) => setMoreAnchor(e.currentTarget)}
-            sx={{
-              flexShrink: 0,
-              margin: { xs: "10px 6px 0 0", sm: "14px 12px 0 0" },
-              padding: { xs: "6px", sm: "7px" },
-              borderRadius: "12px",
-              color: "text.secondary",
-              backgroundColor: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "rgba(22,25,42,0.6)"
-                  : "rgba(255,255,255,0.66)",
-              border: "1px solid",
-              borderColor: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "rgba(255,255,255,0.07)"
-                  : "rgba(255,255,255,0.9)",
-              backdropFilter: "blur(14px)",
-              "& svg": { fontSize: { xs: 20, sm: 22 } },
-            }}
-          >
-            <MoreHorizIcon />
-          </IconButton>
-        </Tooltip>
-
-        <Menu
-          anchorEl={moreAnchor}
-          open={Boolean(moreAnchor)}
-          onClose={() => setMoreAnchor(null)}
-          MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
-        >
-          <AccountMenuItems
-            close={() => setMoreAnchor(null)}
-            mode={mode}
-            onToggleMode={onToggleMode}
-            sort={sort}
-            onSortChange={setSort}
-            onRenameNickname={onRenameNickname}
-            onOpenShares={() =>
-              window.dispatchEvent(new Event("flaredrive:open-shares"))
-            }
-            onCleanup={() => setShowCleanup(true)}
-            onLogout={onLogout}
-            onOpenStorage={() =>
-              window.dispatchEvent(
-                new CustomEvent("flaredrive:section", { detail: "storage" })
-              )
-            }
-            showCompactSort
-          />
-        </Menu>
       </Box>
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main

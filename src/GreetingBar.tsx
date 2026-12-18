@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
 import { WEATHER_ICON, WeatherInfo, WeatherKind, sunOf } from "./app/weather";
 import AccountMenuItems from "./AccountMenu";
-import type { SortKey } from "./Header";
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -104,8 +103,6 @@ export default function GreetingBar({
   bucket,
   mode,
   onToggleMode,
-  sort,
-  onSortChange,
   onRenameNickname,
   onOpenShares,
   onCleanup,
@@ -118,8 +115,6 @@ export default function GreetingBar({
   bucket: DayBucket;
   mode: "light" | "dark";
   onToggleMode: () => void;
-  sort: SortKey;
-  onSortChange: (value: SortKey) => void;
   onRenameNickname: () => void;
   onOpenShares: () => void;
   onCleanup: () => void;
@@ -305,8 +300,7 @@ export default function GreetingBar({
           close={() => setAnchor(null)}
           mode={mode}
           onToggleMode={onToggleMode}
-          sort={sort}
-          onSortChange={onSortChange}
+          showThemeItem
           onRenameNickname={onRenameNickname}
           onOpenShares={onOpenShares}
           onCleanup={onCleanup}

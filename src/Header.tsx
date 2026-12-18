@@ -1,17 +1,12 @@
-import { useState } from "react";
 import {
   Badge,
   Box,
   ButtonBase,
   IconButton,
-  ListItemIcon,
-  Menu,
-  MenuItem,
   Tooltip,
   Typography,
 } from "@mui/material";
 import {
-  Check as CheckIcon,
   Close as CloseIcon,
   CloudDownload as CloudDownloadIcon,
   CloudUpload as CloudUploadIcon,
@@ -20,8 +15,6 @@ import {
   GridView as GridViewIcon,
   LightMode as LightModeIcon,
   Search as SearchIcon,
-  Sort as SortIcon,
-  SwapVert as SwapVertIcon,
   ViewList as ViewListIcon,
 } from "@mui/icons-material";
 
@@ -55,8 +48,6 @@ function Header({
   showSearch,
   view,
   onViewChange,
-  sort,
-  onSortChange,
   mode,
   onToggleMode,
   onCreateFolder,
@@ -69,8 +60,6 @@ function Header({
   showSearch: boolean;
   view: ViewMode;
   onViewChange: (value: ViewMode) => void;
-  sort: SortKey;
-  onSortChange: (value: SortKey) => void;
   mode: "light" | "dark";
   onToggleMode: () => void;
   onCreateFolder: () => void;
@@ -78,8 +67,6 @@ function Header({
   transferPercent: number;
   transferType: "upload" | "download";
 }) {
-  const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
-
   return (
     <Box
       data-fd="toolbar"
@@ -127,16 +114,6 @@ function Header({
           aria-label="切换视图"
         >
           {view === "grid" ? <ViewListIcon /> : <GridViewIcon />}
-        </IconButton>
-      </Tooltip>
-
-      <Tooltip title="排序">
-        <IconButton
-          onClick={(e) => setSortAnchor(e.currentTarget)}
-          aria-label="排序"
-          sx={{ display: { xs: "none", sm: "inline-flex" } }}
-        >
-          <SortIcon />
         </IconButton>
       </Tooltip>
 
@@ -202,32 +179,6 @@ function Header({
           {transferCount > 0 ? `${transferPercent.toFixed(0)}%` : "传输"}
         </Typography>
       </ButtonBase>
-
-      <Menu
-        anchorEl={sortAnchor}
-        open={Boolean(sortAnchor)}
-        onClose={() => setSortAnchor(null)}
-      >
-        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-          <MenuItem
-            key={key}
-            selected={key === sort}
-            onClick={() => {
-              onSortChange(key);
-              setSortAnchor(null);
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: "26px !important" }}>
-              {key === sort ? (
-                <CheckIcon fontSize="small" />
-              ) : (
-                <SwapVertIcon fontSize="small" />
-              )}
-            </ListItemIcon>
-            {SORT_LABELS[key]}
-          </MenuItem>
-        ))}
-      </Menu>
     </Box>
   );
 }

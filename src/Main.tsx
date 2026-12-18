@@ -1405,8 +1405,6 @@ function Main({
           showSearch={section === "files"}
           view={view}
           onViewChange={onViewChange}
-          sort={sort}
-          onSortChange={onSortChange}
           mode={mode}
           onToggleMode={onToggleMode}
           onCreateFolder={onCreateFolder}
