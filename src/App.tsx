@@ -9,7 +9,6 @@ import ProgressDialog from "./ProgressDialog";
 import TransferStrip, { summarize } from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
-import UsageChip from "./UsageChip";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
@@ -98,17 +97,14 @@ function Workspace({
         boxSizing: "border-box",
       }}
     >
-      {/* 第一行：问候在左，用量概览在右，两侧都不空着 */}
       <Box
         sx={{
           display: "flex",
-          alignItems: { xs: "stretch", md: "flex-start" },
-          justifyContent: "space-between",
-          gap: 1,
+          alignItems: "flex-start",
+          justifyContent: "flex-start",
         }}
       >
         <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
-        <UsageChip />
       </Box>
 
       {/* 顶栏：品牌 + 搜索 + 操作收在一张卡里，滚动时吸顶 */}
@@ -116,9 +112,9 @@ function Workspace({
         data-fd="topbar"
         sx={{
           position: "sticky",
-          top: { xs: 8, sm: 12 },
+          top: { xs: 6, sm: 10 },
           zIndex: 10,
-          margin: { xs: "8px 12px 0", sm: "10px 18px 0" },
+          margin: { xs: "6px 10px 0", sm: "8px 18px 0" },
           borderRadius: { xs: "18px", sm: "20px" },
           backgroundColor: (theme) =>
             theme.palette.mode === "dark"
@@ -143,9 +139,6 @@ function Workspace({
           mode={mode}
           onToggleMode={onToggleMode}
           onShowProgress={() => setShowProgressDialog(true)}
-          onUpload={() =>
-            window.dispatchEvent(new Event("flaredrive:upload"))
-          }
           onLogout={onLogout}
           onCreateFolder={() =>
             window.dispatchEvent(new Event("flaredrive:create-folder"))
@@ -666,5 +659,6 @@ function App() {
 }
 
 export default App;
+
 
 

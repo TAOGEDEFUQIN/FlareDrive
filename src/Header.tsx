@@ -23,7 +23,7 @@ import {
   LightMode as LightModeIcon,
   Logout as LogoutIcon,
   CleaningServices as CleaningServicesIcon,
-  LocalFireDepartment as FlameIcon,
+  MoreHoriz as MoreHorizIcon,
   Person as PersonIcon,
   Search as SearchIcon,
   ShareOutlined as ShareOutlinedIcon,
@@ -62,7 +62,6 @@ function Header({
   mode,
   onToggleMode,
   onShowProgress,
-  onUpload,
   onLogout,
   onCreateFolder,
   transferCount,
@@ -82,7 +81,6 @@ function Header({
   mode: "light" | "dark";
   onToggleMode: () => void;
   onShowProgress: () => void;
-  onUpload: () => void;
   onLogout: () => void;
   onCreateFolder: () => void;
   transferCount: number;
@@ -105,57 +103,35 @@ function Header({
         gap: { xs: 0.5, sm: 0.75 },
         rowGap: { xs: 0.5, sm: 0.75 },
         margin: 0,
-        padding: { xs: "7px 10px", sm: "9px 12px" },
+        padding: { xs: "4px 8px", sm: "7px 11px" },
         "& .MuiIconButton-root": {
           padding: { xs: "5px", sm: "7px" },
           borderRadius: "10px",
         },
-        "& .MuiSvgIcon-root": { fontSize: { xs: 20, sm: 22 } },
+        "& .MuiSvgIcon-root": { fontSize: { xs: 19, sm: 21 } },
         minHeight: "auto",
         flexWrap: { xs: "wrap", sm: "nowrap" },
         animation: "fdToolbarIn 1s cubic-bezier(.16,.9,.3,1) .22s both",
         backgroundColor: "transparent",
       }}
     >
-      {/* 品牌：小的渐变方块 + 字标，和下面的一排图标同一行高 */}
-      <Box
+      {/* 品牌只留字标，不加图形，占位最省 */}
+      <Typography
         sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: { xs: 0.6, sm: 0.9 },
           flexShrink: 0,
+          whiteSpace: "nowrap",
+          backgroundImage: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+          WebkitBackgroundClip: "text",
+          backgroundClip: "text",
+          color: "transparent",
+          fontSize: { xs: 13.5, sm: 15 },
+          fontWeight: 800,
+          letterSpacing: "0.2px",
           marginRight: { xs: 0.25, sm: 0.75 },
         }}
       >
-        <Box
-          sx={{
-            width: { xs: 26, sm: 30 },
-            height: { xs: 26, sm: 30 },
-            borderRadius: { xs: "9px", sm: "10px" },
-            display: "grid",
-            placeItems: "center",
-            background: "linear-gradient(135deg,#6366f1,#a855f7)",
-            boxShadow: "0 12px 22px -14px rgba(99,102,241,0.95)",
-          }}
-        >
-          <FlameIcon sx={{ fontSize: { xs: 17, sm: 19 }, color: "#fff" }} />
-        </Box>
-        <Typography
-          sx={{
-            display: { xs: "none", sm: "block" },
-            whiteSpace: "nowrap",
-            backgroundImage: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-            WebkitBackgroundClip: "text",
-            backgroundClip: "text",
-            color: "transparent",
-            fontSize: 15,
-            fontWeight: 800,
-            letterSpacing: "0.2px",
-          }}
-        >
-          Flare Drive
-        </Typography>
-      </Box>
+        Flare Drive
+      </Typography>
 
       <Box
         sx={{
@@ -191,43 +167,6 @@ function Header({
           sx={{ fontSize: 13.5 }}
         />
       </Box>
-
-      {/* 主操作：上传。以前藏在图标里，现在给一个明确的主按钮 */}
-      <ButtonBase
-        onClick={onUpload}
-        aria-label="上传文件"
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 0.6,
-          flexShrink: 0,
-          height: { xs: 32, sm: 34 },
-          padding: { xs: "0 9px", sm: "0 14px" },
-          borderRadius: 999,
-          background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-          boxShadow: "0 14px 26px -16px rgba(99,102,241,0.95)",
-          transition: "transform .2s, box-shadow .2s, filter .2s",
-          "&:hover": {
-            filter: "brightness(1.05)",
-            boxShadow: "0 18px 30px -16px rgba(99,102,241,1)",
-          },
-          "&:active": { transform: "scale(.96)" },
-        }}
-      >
-        <CloudUploadIcon sx={{ fontSize: { xs: 18, sm: 19 }, color: "#fff" }} />
-        <Typography
-          sx={{
-            display: { xs: "none", sm: "block" },
-            fontSize: 12.5,
-            fontWeight: 700,
-            color: "#fff",
-            whiteSpace: "nowrap",
-          }}
-        >
-          上传
-        </Typography>
-      </ButtonBase>
 
       <Tooltip title="新建文件夹">
         <IconButton onClick={onCreateFolder} aria-label="新建文件夹">
@@ -326,29 +265,13 @@ function Header({
         </Typography>
       </ButtonBase>
 
-      {/* 头像 = 账号菜单：昵称、分享、清理、切换账号都收在这里，省一个图标的位置 */}
-      <Tooltip title={nickname ? `${nickname} · 账号` : "账号"}>
+      {/* 账号 / 设置都收在「···」里，不再单独占一个头像位 */}
+      <Tooltip title={nickname ? `${nickname} · 更多` : "更多"}>
         <IconButton
-          aria-label="账号菜单"
+          aria-label="更多"
           onClick={(e) => setMoreAnchor(e.currentTarget)}
-          sx={{ padding: { xs: "4px", sm: "4px" } }}
         >
-          <Box
-            sx={{
-              width: { xs: 24, sm: 26 },
-              height: { xs: 24, sm: 26 },
-              borderRadius: "50%",
-              display: "grid",
-              placeItems: "center",
-              background: "linear-gradient(135deg,#6366f1,#a855f7)",
-              color: "#fff",
-              fontSize: { xs: 11.5, sm: 12.5 },
-              fontWeight: 700,
-              lineHeight: 1,
-            }}
-          >
-            {(nickname.trim() || "我").slice(0, 1)}
-          </Box>
+          <MoreHorizIcon />
         </IconButton>
       </Tooltip>
 
@@ -481,5 +404,7 @@ function Header({
 }
 
 export default Header;
+
+
 
 
