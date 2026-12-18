@@ -95,12 +95,13 @@ function PathBreadcrumb({
   onDropFile: (dir: string, key: string) => void;
   onBack: () => void;
 }) {
-  const parts = path.replace(/\/$/, "").split("/");
+  // 根目录时 parts 要是空数组，否则会多渲染一个空白的面包屑块，把整行撑宽
+  const parts = path.replace(/\/$/, "").split("/").filter(Boolean);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const chipSx = (index: number) =>
     ({
-      fontSize: 13,
+      fontSize: 12,
       color: "text.secondary",
       backgroundColor: (theme: any) =>
         overIndex === index
@@ -115,7 +116,7 @@ function PathBreadcrumb({
           : theme.palette.mode === "dark"
           ? "rgba(255,255,255,0.07)"
           : "rgba(255,255,255,0.9)",
-      padding: "5px 12px",
+      padding: "4px 10px",
       borderRadius: 999,
       display: "inline-flex",
       alignItems: "center",
@@ -150,8 +151,8 @@ function PathBreadcrumb({
         display: "flex",
         alignItems: "center",
         gap: 0.5,
-        marginBottom: "14px",
-        minHeight: 34,
+        marginBottom: 0,
+        minHeight: 28,
         animation: "fdGreetIn .8s cubic-bezier(.16,.9,.3,1) .5s both",
       }}
     >
@@ -163,8 +164,8 @@ function PathBreadcrumb({
             disabled={!path}
             onClick={onBack}
             sx={{
-              width: 30,
-              height: 30,
+              width: 26,
+              height: 26,
               borderRadius: "50%",
               color: "primary.main",
               backgroundColor: (theme) =>
@@ -179,13 +180,13 @@ function PathBreadcrumb({
               "&.Mui-disabled": { opacity: 0.35 },
             }}
           >
-            <ArrowBackIcon sx={{ fontSize: 17 }} />
+            <ArrowBackIcon sx={{ fontSize: 15 }} />
           </IconButton>
         </span>
       </Tooltip>
       <Breadcrumbs
         separator="›"
-        sx={{ padding: "2px 4px", fontSize: 13, flexWrap: "wrap" }}
+        sx={{ padding: "0 2px", fontSize: 12, flexWrap: "nowrap" }}
       >
         <Box
           {...dropProps("", -1)}
@@ -1305,8 +1306,24 @@ function Main({
       </Box>
 
       {section === "files" && (
-        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 0.75,
+            marginBottom: "10px",
+          }}
+        >
+          <Box
+            sx={{
+              minWidth: 0,
+              flexShrink: 1,
+              overflowX: "auto",
+              overflowY: "hidden",
+              scrollbarWidth: "none",
+              "&::-webkit-scrollbar": { display: "none" },
+            }}
+          >
             <PathBreadcrumb
               path={cwd}
               onCwdChange={navigate}
@@ -1321,10 +1338,10 @@ function Main({
             }}
             sx={{
               flexShrink: 0,
-              marginTop: "2px",
-              padding: "6px 13px",
+              marginLeft: "auto",
+              padding: { xs: "4px 10px", sm: "5px 12px" },
               borderRadius: 999,
-              fontSize: 12.5,
+              fontSize: { xs: 11.5, sm: 12.5 },
               fontWeight: 600,
               color: selecting ? "#fff" : "primary.main",
               background: selecting
@@ -1951,5 +1968,6 @@ function Main({
 }
 
 export default Main;
+
 
 

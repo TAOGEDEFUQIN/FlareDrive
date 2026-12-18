@@ -100,8 +100,8 @@ function Header({
       disableGutters
       data-fd="toolbar"
       sx={{
-        gap: { xs: 0.5, sm: 0.75 },
-        rowGap: { xs: 0.5, sm: 0.75 },
+        gap: { xs: 0.4, sm: 0.75 },
+        rowGap: { xs: 0.4, sm: 0.75 },
         margin: 0,
         padding: { xs: "4px 8px", sm: "7px 11px" },
         "& .MuiIconButton-root": {
@@ -119,12 +119,11 @@ function Header({
       <Typography
         sx={{
           flexShrink: 0,
+          flexGrow: { xs: 1, sm: 0 },
           whiteSpace: "nowrap",
-          backgroundImage: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-          WebkitBackgroundClip: "text",
-          backgroundClip: "text",
-          color: "transparent",
-          fontSize: { xs: 13.5, sm: 15 },
+          color: (theme) =>
+            theme.palette.mode === "dark" ? "#c9c6ff" : "#5b5bd6",
+          fontSize: { xs: 13, sm: 15 },
           fontWeight: 800,
           letterSpacing: "0.2px",
           marginRight: { xs: 0.25, sm: 0.75 },
@@ -220,7 +219,7 @@ function Header({
           display: "flex",
           alignItems: "center",
           gap: 0.75,
-          padding: "6px 12px 6px 10px",
+          padding: { xs: "4px 8px 4px 6px", sm: "6px 12px 6px 10px" },
           borderRadius: 999,
           flexShrink: 0,
           border: "1px solid",
@@ -404,6 +403,7 @@ function Header({
 }
 
 export default Header;
+
 
 
 
