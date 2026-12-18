@@ -241,7 +241,14 @@ function Pane({
   children: React.ReactNode;
 }) {
   if (!mounted) return null;
-  return <Box sx={{ display: active ? "block" : "none" }}>{children}</Box>;
+  return (
+    <Box
+      className="fd-pane"
+      sx={{ display: active ? "block" : "none" }}
+    >
+      {children}
+    </Box>
+  );
 }
 
 function Main({
@@ -345,8 +352,12 @@ function Main({
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef(0);
 
-  /** 切换前先让旧内容依次退场，再换新内容（分区切换给更短的时间，点起来才跟手） */
-  const runWithExit = useCallback((action: () => void, duration = 250) => {
+  /** 退场总时长：和 App.tsx 里 fdPaneOut / fdCardOut 的时间轴对齐（240ms），
+      多留 10ms 余量，保证换内容时上一屏已经完整走完，不会被拦腰截断 */
+  const EXIT_MS = 250;
+
+  /** 切换前先让旧内容依次退场，再换新内容 */
+  const runWithExit = useCallback((action: () => void, duration = EXIT_MS) => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -492,12 +503,13 @@ function Main({
     setSelected([]);
   }, [cwd, section]);
 
-  // 分区第一次进入时挂载，之后常驻；切换时顺便把滚动位置归零
+  // 分区第一次进入时挂载，之后常驻；换目录/换分区都把滚动位置归零，
+  // 否则在列表下方进文件夹时，新内容会接着旧位置显示，看着像“跳了一下”
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setVisited((prev) => (prev.includes(section) ? prev : [...prev, section]));
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [section]);
+  }, [section, cwd]);
 
   // 首屏画完后趁浏览器空闲，把其它分区的数据先拉好，点 Tab 就是秒开
   useEffect(() => {
@@ -1244,7 +1256,7 @@ function Main({
                 prev.includes(next) ? prev : [...prev, next]
               );
               setSection(next);
-            }, 180);
+            }, EXIT_MS);
           }}
           badge={{ trash: trash.length, stars: stars.length }}
         />
@@ -1570,7 +1582,7 @@ function Main({
                   prev.includes(next) ? prev : [...prev, next]
                 );
                 setSection(next);
-              }, 180);
+              }, EXIT_MS);
             }}
             badge={{ trash: trash.length, stars: stars.length }}
           />
