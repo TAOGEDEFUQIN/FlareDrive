@@ -168,6 +168,15 @@ function ImageStage({
   const [scale, setScale] = useState(1);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  // 滚轮 / 双指过程中把过渡掐掉，图跟手；松手一会儿后恢复过渡
+  const [instant, setInstant] = useState(false);
+  const instantTimer = useRef<number | undefined>(undefined);
+  const markInstant = useCallback(() => {
+    setInstant(true);
+    window.clearTimeout(instantTimer.current);
+    instantTimer.current = window.setTimeout(() => setInstant(false), 160);
+  }, []);
+  useEffect(() => () => window.clearTimeout(instantTimer.current), []);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -264,11 +273,12 @@ function ImageStage({
       if (!wrapEl) return;
       event.preventDefault();
       const factor = Math.exp(-event.deltaY * 0.0017);
+      markInstant();
       zoomAt(live.current.scale * factor, event.clientX, event.clientY);
     };
     wrap.addEventListener("wheel", onWheel, { passive: false });
     return () => wrap.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+  }, [zoomAt, markInstant]);
 
   const stepBy = (delta: number) => {
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, live.current.scale + delta));
@@ -304,7 +314,7 @@ function ImageStage({
               startDist: Math.hypot(a.x - b.x, a.y - b.y),
               startScale: current.scale,
             };
-            setDragging(false);
+            markInstant();
             return;
           }
           gesture.current = {
@@ -336,6 +346,7 @@ function ImageStage({
               MAX_SCALE,
               Math.max(MIN_SCALE, state.startScale * ratio)
             );
+            markInstant();
             setScale(next);
             setPos(
               clampPos(
@@ -452,7 +463,7 @@ function ImageStage({
               boxShadow: "0 30px 80px -40px rgba(0,0,0,0.9)",
               opacity: ready ? 1 : 0,
               transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${scale})`,
-              transition: dragging
+              transition: dragging || instant
                 ? "none"
                 : "transform .22s cubic-bezier(.16,.9,.3,1), opacity .3s ease",
               willChange: "transform",
@@ -926,3 +937,4 @@ export default function MediaViewer() {
     </Box>
   );
 }
+
