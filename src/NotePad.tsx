@@ -49,20 +49,27 @@ export function NotePadBody({
           px: "10px",
           mb: "8px",
           borderRadius: "10px",
-          bgcolor: "rgba(255,255,255,0.06)",
-          border: "1px solid rgba(255,255,255,0.09)",
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.06)"
+              : "rgba(99,102,241,0.07)",
+          border: "1px solid",
+          borderColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.09)"
+              : "rgba(99,102,241,0.16)",
         }}
       >
-        <Typography sx={{ fontSize: 11, color: "rgba(255,255,255,0.5)", letterSpacing: "0.04em" }}>
+        <Typography sx={{ fontSize: 11, color: "text.secondary", letterSpacing: "0.04em" }}>
           文件名
         </Typography>
         <InputBase
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="随手笔记"
-          sx={{ flex: 1, minWidth: 0, fontSize: 12.5, color: "rgba(255,255,255,0.92)" }}
+          sx={{ flex: 1, minWidth: 0, fontSize: 12.5, color: "text.primary" }}
         />
-        <Typography sx={{ fontSize: 11, color: "rgba(255,255,255,0.36)" }}>.txt</Typography>
+        <Typography sx={{ fontSize: 11, color: "text.secondary" }}>.txt</Typography>
       </Box>
 
       <Box
@@ -76,16 +83,23 @@ export function NotePadBody({
           resize: "none",
           width: "100%",
           boxSizing: "border-box",
-          border: "1px solid rgba(255,255,255,0.1)",
           borderRadius: "12px",
-          background: "rgba(12,14,28,0.30)",
-          color: "rgba(255,255,255,0.9)",
+          border: "1px solid",
+          borderColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.1)"
+              : "rgba(99,102,241,0.16)",
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(12,14,28,0.3)"
+              : "rgba(255,255,255,0.82)",
+          color: "text.primary",
           fontSize: 13,
           lineHeight: 1.7,
           p: "10px 12px",
           outline: "none",
           fontFamily: "inherit",
-          "&::placeholder": { color: "rgba(255,255,255,0.3)" },
+          "&::placeholder": { color: "text.secondary", opacity: 0.7 },
           "&:focus": { borderColor: "rgba(167,139,250,0.55)" },
         }}
       />
@@ -96,7 +110,7 @@ export function NotePadBody({
             flex: 1,
             minWidth: 0,
             fontSize: 11,
-            color: "rgba(255,255,255,0.42)",
+            color: "text.secondary",
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",

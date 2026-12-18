@@ -229,6 +229,8 @@ export default function ChatDock({
   const [aliasOpen, setAliasOpen] = useState(false);
   const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
+  /* 手机上左右划一下就能把整页收走 */
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   /* 宽屏右栏里：聊天 / 记事本 两个页签 */
   const [tab, setTab] = useState<"chat" | "note">(() => {
     try {
@@ -1048,6 +1050,31 @@ export default function ChatDock({
             }}
           />
           <Box
+            onTouchStart={
+              mobile
+                ? (event) => {
+                    const touch = event.touches[0];
+                    swipeRef.current = { x: touch.clientX, y: touch.clientY };
+                  }
+                : undefined
+            }
+            onTouchEnd={
+              mobile
+                ? (event) => {
+                    const start = swipeRef.current;
+                    swipeRef.current = null;
+                    if (!start) return;
+                    const touch = event.changedTouches[0];
+                    /* 往右一划就收走，和抖音那套手势一致 */
+                    if (
+                      touch.clientX - start.x > 90 &&
+                      Math.abs(touch.clientY - start.y) < 80
+                    ) {
+                      close();
+                    }
+                  }
+                : undefined
+            }
             sx={
               mobile
                 ? {

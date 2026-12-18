@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 
@@ -42,6 +42,7 @@ export default function PhoneHub({
   onUpload: () => void;
 }) {
   const name = nickname.trim() || "朋友";
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   /* 第一次点开后才真正挂内容，平时别在后台偷偷拉存储与回收站 */
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
@@ -92,6 +93,22 @@ export default function PhoneHub({
 
       {/* 面板：从左边擦进来 */}
       <Box
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          swipe.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(event) => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start) return;
+          const touch = event.changedTouches[0];
+          if (
+            start.x - touch.clientX > 80 &&
+            Math.abs(touch.clientY - start.y) < 80
+          ) {
+            onClose();
+          }
+        }}
         sx={{
           position: "absolute",
           top: 0,
