@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ReactNode } from "react";
 import {
   Box,
   Button,
@@ -8,13 +7,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import {
-  CloudOutlined as CloudIcon,
-  DeleteOutline as TrashIcon,
-  FolderOutlined as FolderIcon,
-  InsertDriveFileOutlined as FileIcon,
-  Refresh as RefreshIcon,
-} from "@mui/icons-material";
+import { Refresh as RefreshIcon } from "@mui/icons-material";
 
 import { humanReadableSize } from "./app/utils";
 
@@ -60,63 +53,6 @@ interface Stats {
   truncated: boolean;
 }
 
-function Tile({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  hint?: string;
-}) {
-  return (
-    <Box
-      sx={{
-        flex: "1 1 130px",
-        minWidth: 0,
-        padding: "14px 16px",
-        borderRadius: "18px",
-        backgroundColor: (theme) =>
-          theme.palette.mode === "dark"
-            ? "rgba(20,23,40,0.62)"
-            : "rgba(255,255,255,0.74)",
-        border: "1px solid",
-        borderColor: (theme) =>
-          theme.palette.mode === "dark"
-            ? "rgba(255,255,255,0.06)"
-            : "rgba(255,255,255,0.9)",
-        boxShadow: "0 18px 36px -34px rgba(18,22,45,0.7)",
-        backdropFilter: "blur(14px)",
-      }}
-    >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.75,
-          color: "text.secondary",
-          fontSize: 11.5,
-          marginBottom: 0.5,
-          "& svg": { fontSize: 16 },
-        }}
-      >
-        {icon}
-        {label}
-      </Box>
-      <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>
-        {value}
-      </Typography>
-      {hint && (
-        <Typography sx={{ fontSize: 10.5, color: "text.secondary" }}>
-          {hint}
-        </Typography>
-      )}
-    </Box>
-  );
-}
-
 function StorageView() {
   const [stats, setStats] = useState<Stats | null>(() => cachedStats());
   const [loading, setLoading] = useState(() => !cachedStats());
@@ -160,10 +96,10 @@ function StorageView() {
           display: "flex",
           alignItems: "center",
           gap: 1,
-          marginBottom: "12px",
+          marginBottom: "8px",
         }}
       >
-        <Typography sx={{ fontSize: 14, fontWeight: 700, flexGrow: 1 }}>
+        <Typography sx={{ fontSize: 13.5, fontWeight: 700, flexGrow: 1 }}>
           存储空间
         </Typography>
         <Button
@@ -175,7 +111,7 @@ function StorageView() {
             load(true);
           }}
           disabled={loading}
-          sx={{ fontSize: 12.5, borderRadius: 999 }}
+          sx={{ fontSize: 12, borderRadius: 999, paddingY: 0.25 }}
         >
           重新统计
         </Button>
@@ -183,8 +119,8 @@ function StorageView() {
 
       <Box
         sx={{
-          padding: "18px 18px 16px",
-          borderRadius: "22px",
+          padding: "11px 14px 10px",
+          borderRadius: "18px",
           marginBottom: "12px",
           background:
             "linear-gradient(135deg, rgba(99,102,241,0.16), rgba(139,92,246,0.1))",
@@ -193,20 +129,34 @@ function StorageView() {
           animation: "fdRise .55s cubic-bezier(.16,.9,.3,1) both",
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "flex-end", gap: 1 }}>
-          <Typography sx={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.8 }}>
+          <Typography sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}>
             {loading && !stats ? "—" : humanReadableSize(used)}
           </Typography>
-          <Typography sx={{ fontSize: 12, color: "text.secondary", paddingBottom: 0.4 }}>
+          <Typography sx={{ fontSize: 11, color: "text.secondary" }}>
             / {humanReadableSize(QUOTA)} 免费额度
+          </Typography>
+          <Typography
+            sx={{
+              marginLeft: "auto",
+              fontSize: 11,
+              color: "text.secondary",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {error
+              ? "统计失败"
+              : stats
+              ? `${percent.toFixed(1)}%`
+              : "统计中…"}
           </Typography>
         </Box>
         <LinearProgress
           variant="determinate"
           value={Number.isFinite(percent) ? percent : 0}
           sx={{
-            marginTop: 1.5,
-            height: 8,
+            marginTop: 0.9,
+            height: 6,
             borderRadius: 999,
             backgroundColor: "rgba(99,102,241,0.18)",
             "& .MuiLinearProgress-bar": {
@@ -215,35 +165,13 @@ function StorageView() {
             },
           }}
         />
-        <Typography sx={{ fontSize: 11, color: "text.secondary", marginTop: 0.75 }}>
+        <Typography sx={{ fontSize: 10.5, color: "text.secondary", marginTop: 0.5 }}>
           {error
             ? `统计失败：${error}`
             : stats
-            ? `已用 ${percent.toFixed(1)}%，还剩 ${humanReadableSize(
-                Math.max(QUOTA - used, 0)
-              )}`
+            ? `还剩 ${humanReadableSize(Math.max(QUOTA - used, 0))}可用`
             : "正在统计…"}
         </Typography>
-      </Box>
-
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", marginBottom: "12px" }}>
-        <Tile
-          icon={<FileIcon />}
-          label="文件"
-          value={loading && !stats ? "—" : String(stats?.files ?? 0)}
-          hint="不含文件夹"
-        />
-        <Tile
-          icon={<FolderIcon />}
-          label="文件夹"
-          value={loading && !stats ? "—" : String(stats?.folders ?? 0)}
-        />
-        <Tile
-          icon={<TrashIcon />}
-          label="回收站占用"
-          value={loading && !stats ? "—" : humanReadableSize(stats?.trashBytes ?? 0)}
-          hint={`${stats?.trashObjects ?? 0} 个对象`}
-        />
       </Box>
 
       {stats?.topFolders?.length ? (
@@ -339,20 +267,6 @@ function StorageView() {
           <CircularProgress size={26} />
         </Box>
       )}
-
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.75,
-          marginTop: "12px",
-          fontSize: 11,
-          color: "text.secondary",
-        }}
-      >
-        <CloudIcon sx={{ fontSize: 14 }} />
-        数据存放在 Cloudflare R2（新加坡区），私人网盘，只有你能看到。
-      </Box>
     </Box>
   );
 }

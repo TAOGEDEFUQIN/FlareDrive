@@ -35,7 +35,7 @@ import FileGrid, {
   FileItem,
   isDirectory,
 } from "./FileGrid";
-import UploadDrawer, { UploadFab } from "./UploadDrawer";
+import UploadDock from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
 import { mediaKindOf, openMediaViewer } from "./MediaViewer";
 import { playTracks } from "./app/music";
@@ -305,7 +305,10 @@ function Main({
   const [trash, setTrash] = useState<TrashEntry[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashBusy, setTrashBusy] = useState<string | null>(null);
-  const [showUploadDrawer, setShowUploadDrawer] = useState(false);
+  /* 上传区默认就展开摊在左下角，清屏时收起来 */
+  const [showUploadDrawer, setShowUploadDrawer] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 600
+  );
   const [showTextPadDrawer, setShowTextPadDrawer] = useState(false);
   const [lastUploadKey, setLastUploadKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -1809,7 +1812,12 @@ function Main({
       )}
 
       {section === "files" && !selecting && (
-        <UploadFab onClick={() => setShowUploadDrawer(true)} />
+        <UploadDock
+          open={showUploadDrawer}
+          setOpen={setShowUploadDrawer}
+          cwd={cwd}
+          onUpload={fetchFiles}
+        />
       )}
 
       {selecting && (
@@ -1950,12 +1958,11 @@ function Main({
         </Box>
       )}
 
-      <UploadDrawer
+      <UploadDock
         open={showUploadDrawer}
         setOpen={setShowUploadDrawer}
         cwd={cwd}
         onUpload={fetchFiles}
-        onCreateFolder={() => setCreateFolderOpen(true)}
       />
 
       <TextPadDrawer
