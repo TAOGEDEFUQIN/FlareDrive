@@ -27,6 +27,7 @@ import {
   NoteAdd as NoteAddIcon,
   OfflineBolt as SelectAllIcon,
   Search as SearchIcon,
+  DriveFileRenameOutline as RenameIcon,
 } from "@mui/icons-material";
 
 import FileGrid, {
@@ -1898,6 +1899,21 @@ function Main({
             </span>
           </Tooltip>
           <Box sx={{ flexGrow: 1 }} />
+          {/* 手机上卡片没有悬停，重命名就从这条选中栏给一个入口 */}
+          <Tooltip title="重命名">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="重命名"
+                disabled={selectedFiles.length !== 1}
+                onClick={() =>
+                  selectedFiles.length === 1 && setRenameTarget(selectedFiles[0])
+                }
+              >
+                <RenameIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Tooltip title="下载所选文件">
             <span>
               <IconButton
