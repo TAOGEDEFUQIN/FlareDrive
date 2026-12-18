@@ -163,12 +163,12 @@ export default function GreetingBar({
         alignItems: "center",
         justifyContent: "flex-start",
         textAlign: "left",
-        gap: { xs: 0.85, sm: 1.4 },
+        gap: rail ? 1 : { xs: 0.85, sm: 1.4 },
         margin: rail ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
-        padding: { xs: "5px 9px", sm: "9px 14px" },
+        padding: rail ? "8px 12px" : { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: { xs: "14px", sm: "16px" },
-        width: rail ? 296 : "fit-content",
-        maxWidth: rail ? 296 : "calc(100% - 54px)",
+        width: rail ? 260 : "fit-content",
+        maxWidth: rail ? 260 : "calc(100% - 54px)",
         boxSizing: "border-box",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
@@ -191,16 +191,16 @@ export default function GreetingBar({
     >
       <Box
         sx={{
-          width: { xs: 24, sm: 34 },
-          height: { xs: 24, sm: 34 },
+          width: rail ? 32 : { xs: 24, sm: 34 },
+          height: rail ? 32 : { xs: 24, sm: 34 },
           flexShrink: 0,
-          borderRadius: { xs: "8px", sm: "11px" },
+          borderRadius: rail ? "10px" : { xs: "8px", sm: "11px" },
           display: "grid",
           placeItems: "center",
           background: "linear-gradient(135deg,#6366f1,#a855f7)",
           color: "#fff",
           fontWeight: 700,
-          fontSize: { xs: 11, sm: 15 },
+          fontSize: rail ? 14 : { xs: 11, sm: 15 },
           boxShadow: "0 12px 22px -14px rgba(99,102,241,0.9)",
           animation: "fdAvatarPop .85s cubic-bezier(.16,.9,.3,1) .35s both",
         }}
@@ -218,7 +218,7 @@ export default function GreetingBar({
         >
           <Typography
             sx={{
-              fontSize: rail ? 15 : { xs: 13, sm: 16.5 },
+              fontSize: rail ? 14 : { xs: 13, sm: 16.5 },
               fontWeight: 700,
               lineHeight: 1.2,
               whiteSpace: "nowrap",
@@ -277,15 +277,18 @@ export default function GreetingBar({
         </Typography>
       </Box>
 
-      <ExpandMoreRoundedIcon
-        sx={{
-          flexShrink: 0,
-          fontSize: { xs: 16, sm: 18 },
-          color: "text.secondary",
-          opacity: 0.7,
-          animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .8s both",
-        }}
-      />
+      {/* 左栏那张卡片自己就是入口，不用再挂一个下拉箭头占宽度 */}
+      {!rail && (
+        <ExpandMoreRoundedIcon
+          sx={{
+            flexShrink: 0,
+            fontSize: { xs: 16, sm: 18 },
+            color: "text.secondary",
+            opacity: 0.7,
+            animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .8s both",
+          }}
+        />
+      )}
     </ButtonBase>
     </>
   );
