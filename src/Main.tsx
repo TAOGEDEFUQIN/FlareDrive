@@ -1370,14 +1370,12 @@ function Main({
       <Box
         sx={{
           display: { xs: "none", sm: "block" },
-          /* 宽屏：分区行始终留在左右两张头卡中间，内容铺开时它不跟着跑 */
+          /* 宽屏：这一行的长度和位置是固定的，内容铺开时它不动 */
           "@media (min-width:1600px)": {
-            maxWidth: "calc(100vw - 656px)",
-            marginLeft: "auto",
-            marginRight: "auto",
+            width: "var(--fd-nav-w, 100%)",
             position: "relative",
             left: "var(--fd-nav-shift, 0px)",
-            transition: "left .4s cubic-bezier(.16,.9,.3,1)",
+            transition: "left .42s cubic-bezier(.16,.9,.3,1)",
           },
         }}
       >

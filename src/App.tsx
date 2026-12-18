@@ -114,6 +114,24 @@ function Workspace({
   const bothHidden = wide && !leftOpen && !rightOpen;
   const cwd = useSyncExternalStore(subscribeCwd, getCwd, () => "");
 
+  /* 宽度要按像素算，所以自己盯着视口 */
+  const [vw, setVw] = useState(() =>
+    typeof window === "undefined" ? 1920 : window.innerWidth
+  );
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  /* 内容列：收哪边就往哪边顶到头；两边都收就两端顶到头 */
+  const centerW = wide
+    ? bothHidden
+      ? vw - 32
+      : Math.min(1280, vw - leftInset - rightInset)
+    : 1280;
+  const centerLeft = wide ? (leftInset - rightInset) / 2 : 0;
+
   // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
 
   // 右侧聊天栏占着 300 + 两侧留白：悬浮件别往那块里跑
@@ -122,16 +140,29 @@ function Workspace({
     return () => setReservedRight(0);
   }, [wide, rightOpen]);
 
-  // 分区行永远留在两张头卡中间，栏收起来时内容铺开了它也不跟着跑
+  // 分区行尺寸与位置都锁死（和工作台开着时一模一样），内容铺开它不跟着动
   useEffect(() => {
-    document.documentElement.style.setProperty(
+    const root = document.documentElement;
+    if (!wide) {
+      root.style.setProperty("--fd-nav-w", "100%");
+      root.style.setProperty("--fd-nav-shift", "0px");
+      return () => {
+        root.style.setProperty("--fd-nav-w", "100%");
+        root.style.setProperty("--fd-nav-shift", "0px");
+      };
+    }
+    const navW = Math.min(1244, vw - 668);
+    const columnX = (vw - centerW) / 2 + centerLeft + 18;
+    root.style.setProperty("--fd-nav-w", `${navW}px`);
+    root.style.setProperty(
       "--fd-nav-shift",
-      wide ? `${(rightInset - leftInset) / 2}px` : "0px"
+      `${(vw - navW) / 2 - columnX}px`
     );
     return () => {
-      document.documentElement.style.setProperty("--fd-nav-shift", "0px");
+      root.style.setProperty("--fd-nav-w", "100%");
+      root.style.setProperty("--fd-nav-shift", "0px");
     };
-  }, [wide, leftInset, rightInset]);
+  }, [wide, vw, centerW, centerLeft]);
 
   // 分区行和左边的问候卡对齐同一个高度
   useEffect(() => {
@@ -158,16 +189,12 @@ function Workspace({
         position: "relative",
         zIndex: 1,
         height: "100%",
-        width: "100%",
-        maxWidth: wide
-          ? bothHidden
-            ? "calc(100vw - 36px)"
-            : `min(1280px, calc(100vw - ${leftInset + rightInset}px))`
-          : 1280,
+        width: wide ? `${centerW}px` : "100%",
+        maxWidth: wide ? "100%" : 1280,
         margin: "0 auto",
-        left: wide ? (leftInset - rightInset) / 2 : 0,
+        left: centerLeft,
         transition:
-          "max-width .4s cubic-bezier(.16,.9,.3,1), left .4s cubic-bezier(.16,.9,.3,1)",
+          "width .42s cubic-bezier(.16,.9,.3,1), left .42s cubic-bezier(.16,.9,.3,1)",
         padding: wide
           ? "14px 18px calc(18px + var(--fd-music-h, 0px))"
           : "0 18px calc(18px + var(--fd-music-h, 0px))",
