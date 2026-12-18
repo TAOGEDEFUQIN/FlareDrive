@@ -206,6 +206,9 @@ export function ConfirmDialog({
   confirmText = "确定",
   danger = false,
   busy = false,
+  secondaryText,
+  secondaryHint,
+  onSecondary,
   onClose,
   onConfirm,
 }: {
@@ -215,6 +218,10 @@ export function ConfirmDialog({
   confirmText?: string;
   danger?: boolean;
   busy?: boolean;
+  /** 第二个动作，比如「彻底删除」：不进回收站，直接删掉 */
+  secondaryText?: string;
+  secondaryHint?: string;
+  onSecondary?: () => void;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -234,12 +241,36 @@ export function ConfirmDialog({
           >
             {description}
           </DialogContentText>
+          {secondaryHint && (
+            <DialogContentText
+              component="div"
+              sx={{
+                marginTop: 1.25,
+                fontSize: 12,
+                color: "text.secondary",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {secondaryHint}
+            </DialogContentText>
+          )}
         </DialogContent>
       )}
-      <DialogActions sx={{ padding: "8px 20px 16px" }}>
+      <DialogActions sx={{ padding: "8px 20px 16px", flexWrap: "wrap", gap: 0.5 }}>
         <Button onClick={onClose} color="inherit" disabled={busy}>
           取消
         </Button>
+        {secondaryText && onSecondary && (
+          <Button
+            onClick={onSecondary}
+            color="error"
+            variant="outlined"
+            disabled={busy}
+            sx={{ borderColor: "rgba(239,68,68,0.42)" }}
+          >
+            {secondaryText}
+          </Button>
+        )}
         <Button
           variant="contained"
           color={danger ? "error" : "primary"}

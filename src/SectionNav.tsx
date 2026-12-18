@@ -3,8 +3,6 @@ import { Box } from "@mui/material";
 import {
   AccessTime as RecentIcon,
   PhotoLibraryOutlined as PhotosIcon,
-  PieChartOutline as StorageIcon,
-  DeleteOutline as TrashIcon,
   FolderOutlined as FilesIcon,
   StarBorder as StarIcon,
 } from "@mui/icons-material";
@@ -22,8 +20,6 @@ const ITEMS: { key: Section; label: string; icon: ReactElement }[] = [
   { key: "recent", label: "最近", icon: <RecentIcon /> },
   { key: "photos", label: "相册", icon: <PhotosIcon /> },
   { key: "stars", label: "收藏", icon: <StarIcon /> },
-  { key: "trash", label: "回收站", icon: <TrashIcon /> },
-  { key: "storage", label: "存储", icon: <StorageIcon /> },
 ];
 
 function SectionNav({

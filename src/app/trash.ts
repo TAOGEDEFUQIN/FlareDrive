@@ -164,6 +164,20 @@ export async function purgeEntry(entry: TrashEntry) {
   await writeIndex(entries);
 }
 
+/**
+ * 不进回收站，直接彻底删掉。
+ * 服务端 DELETE 对文件夹会连前缀下的所有子对象一起删，所以这里一次请求就够。
+ */
+export async function purgeItem(file: FileItem) {
+  const res = await fetch(`/webdav/${encodeKey(file.key)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok && res.status !== 404)
+    throw new Error(`删除失败：HTTP ${res.status}`);
+  listMemo = null;
+  notify();
+}
+
 /** 清空回收站 */
 export async function emptyTrash() {
   const entries = await readIndex();

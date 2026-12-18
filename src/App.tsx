@@ -9,6 +9,7 @@ import ProgressDialog from "./ProgressDialog";
 import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
+import AccountHub from "./AccountHub";
 import ChatDock from "./ChatDock";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
@@ -68,6 +69,7 @@ function Workspace({
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
+  const [hubOpen, setHubOpen] = useState(false);
 
   // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
 
@@ -106,19 +108,7 @@ function Workspace({
           nickname={nickname}
           weather={weather}
           bucket={bucket}
-          mode={mode}
-          onToggleMode={onToggleMode}
-          onRenameNickname={onRenameNickname}
-          onOpenShares={() =>
-            window.dispatchEvent(new Event("flaredrive:open-shares"))
-          }
-          onCleanup={() => setShowCleanup(true)}
-          onLogout={onLogout}
-          onOpenStorage={() =>
-            window.dispatchEvent(
-              new CustomEvent("flaredrive:section", { detail: "storage" })
-            )
-          }
+          onOpenHub={() => setHubOpen(true)}
         />
         <ChatDock nickname={nickname} />
       </Box>
@@ -142,6 +132,23 @@ function Workspace({
         onClose={() => setShowProgressDialog(false)}
       />
       <CleanupDialog open={showCleanup} onClose={() => setShowCleanup(false)} />
+      <AccountHub
+        open={hubOpen}
+        onClose={() => setHubOpen(false)}
+        nickname={nickname}
+        mode={mode}
+        onToggleMode={onToggleMode}
+        onRenameNickname={onRenameNickname}
+        onOpenShares={() =>
+          window.dispatchEvent(new Event("flaredrive:open-shares"))
+        }
+        onCleanup={() => {
+          setHubOpen(false);
+          setShowCleanup(true);
+        }}
+        onLogout={onLogout}
+        onError={onError}
+      />
     </Stack>
   );
 }

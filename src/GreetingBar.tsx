@@ -1,8 +1,8 @@
-import { Box, ButtonBase, Menu, Typography } from "@mui/material";
-import { useMemo, useState } from "react";
+import { Box, ButtonBase, Typography } from "@mui/material";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import { useMemo } from "react";
 import { BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
 import { WEATHER_ICON, WeatherInfo, WeatherKind, sunOf } from "./app/weather";
-import AccountMenuItems from "./AccountMenu";
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -101,28 +101,14 @@ export default function GreetingBar({
   nickname,
   weather,
   bucket,
-  mode,
-  onToggleMode,
-  onRenameNickname,
-  onOpenShares,
-  onCleanup,
-  onLogout,
-  onOpenStorage,
-  storageHint,
+  onOpenHub,
 }: {
   nickname: string;
   weather: WeatherInfo | null;
   bucket: DayBucket;
-  mode: "light" | "dark";
-  onToggleMode: () => void;
-  onRenameNickname: () => void;
-  onOpenShares: () => void;
-  onCleanup: () => void;
-  onLogout: () => void;
-  onOpenStorage: () => void;
-  storageHint?: string;
+  /** 点问候框打开「存储 + 回收站 + 账号」面板 */
+  onOpenHub: () => void;
 }) {
-  const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const lines = useMemo(() => {
     const now = new Date();
     const sun = sunOf(weather);
@@ -164,9 +150,8 @@ export default function GreetingBar({
     <>
     <ButtonBase
       aria-live="polite"
-      aria-haspopup="menu"
-      aria-expanded={Boolean(anchor) ? "true" : "false"}
-      onClick={(event) => setAnchor(event.currentTarget)}
+      aria-haspopup="dialog"
+      onClick={onOpenHub}
       data-fd="greet"
       className="fd-greet"
       sx={{
@@ -286,29 +271,17 @@ export default function GreetingBar({
           {lines.body}
         </Typography>
       </Box>
-    </ButtonBase>
 
-      <Menu
-        anchorEl={anchor}
-        open={Boolean(anchor)}
-        onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        transformOrigin={{ vertical: "top", horizontal: "left" }}
-        MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
-      >
-        <AccountMenuItems
-          close={() => setAnchor(null)}
-          mode={mode}
-          onToggleMode={onToggleMode}
-          showThemeItem
-          onRenameNickname={onRenameNickname}
-          onOpenShares={onOpenShares}
-          onCleanup={onCleanup}
-          onLogout={onLogout}
-          onOpenStorage={onOpenStorage}
-          storageHint={storageHint}
-        />
-      </Menu>
+      <ExpandMoreRoundedIcon
+        sx={{
+          flexShrink: 0,
+          fontSize: { xs: 16, sm: 18 },
+          color: "text.secondary",
+          opacity: 0.7,
+          animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .8s both",
+        }}
+      />
+    </ButtonBase>
     </>
   );
 }

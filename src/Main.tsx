@@ -75,6 +75,7 @@ import {
   listTrash,
   moveToTrash,
   purgeEntry,
+  purgeItem,
   restoreEntry,
   sweepExpired,
   trashSnapshot,
@@ -289,11 +290,10 @@ function Main({
       if (
         saved === "recent" ||
         saved === "stars" ||
-        saved === "trash" ||
-        saved === "storage" ||
         saved === "files"
       )
         return saved;
+      // 回收站和存储已经搬进「问候框」面板，旧的记忆一律回到文件
     } catch {
       /* ignore */
     }
@@ -524,6 +524,18 @@ function Main({
 
   useEffect(() => {
     fetchFiles();
+  }, [fetchFiles]);
+
+  /** 问候框里的回收站还原/清空之后，让当前目录也跟着刷新 */
+  useEffect(() => {
+    const refresh = () => {
+      dirCache.current.delete(cwdRef.current);
+      invalidatePhotos();
+      setPhotoTick((tick) => tick + 1);
+      fetchFiles();
+    };
+    window.addEventListener("flaredrive:refresh", refresh);
+    return () => window.removeEventListener("flaredrive:refresh", refresh);
   }, [fetchFiles]);
 
   useEffect(() => {
@@ -1032,8 +1044,27 @@ function Main({
     }
   };
 
-  const handleRestore = async (entry: TrashEntry) => {
-    if (trashBusy) return;
+  /** 不进回收站，直接彻底删除（文件夹连里面的一起删） */
+  const submitPurge = async () => {
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      const key = deleteTarget.key;
+      await purgeItem(deleteTarget);
+      forgetEverywhere(key);
+      setDeleteTarget(null);
+      invalidatePhotos();
+      setPhotoTick((tick) => tick + 1);
+      fetchFiles();
+      refreshTrash();
+    } catch (error) {
+      onError(error as Error);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const handleRestore = async (entry: TrashEntry) => {    if (trashBusy) return;
     setTrashBusy(entry.id);
     try {
       await restoreEntry(entry);
@@ -1932,9 +1963,12 @@ function Main({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="移到回收站"
+        title="删除"
         danger
         confirmText="移到回收站"
+        secondaryText="彻底删除"
+        secondaryHint="彻底删除不进回收站，直接销毁，无法还原。"
+        onSecondary={submitPurge}
         busy={deleteBusy}
         description={
           deleteTarget
