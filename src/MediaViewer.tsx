@@ -429,7 +429,6 @@ function ImageStage({
               filter: "blur(16px)",
               transform: "scale(1.02)",
               opacity: 0.9,
-              pointerEvents: "none",
             }}
           />
         )}
@@ -458,7 +457,7 @@ function ImageStage({
                 : "transform .22s cubic-bezier(.16,.9,.3,1), opacity .3s ease",
               willChange: "transform",
               userSelect: "none",
-              pointerEvents: "none",
+              cursor: "inherit",
             }}
           />
         )}
