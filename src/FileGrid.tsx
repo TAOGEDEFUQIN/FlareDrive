@@ -454,11 +454,12 @@ function FileGrid({
             ? {
                 display: "grid",
                 gridTemplateColumns: {
-                  xs: "repeat(2, minmax(0, 1fr))",
+                  /* 手机一排放三个，一屏能多看一倍的东西 */
+                  xs: "repeat(3, minmax(0, 1fr))",
                   sm: "repeat(auto-fill, minmax(200px, 1fr))",
                   md: "repeat(auto-fill, minmax(232px, 1fr))",
                 },
-                gap: { xs: "8px", sm: "10px" },
+                gap: { xs: "7px", sm: "10px" },
                 paddingBottom: { xs: "0px", sm: "96px" },
               }
             : {
@@ -486,10 +487,10 @@ function FileGrid({
               }}
               sx={{
                 position: "absolute",
-                bottom: 4,
-                right: 4,
+                bottom: { xs: 1, sm: 4 },
+                right: { xs: 1, sm: 4 },
                 zIndex: 2,
-                padding: "3px",
+                padding: { xs: "2px", sm: "3px" },
                 color: starred ? "#f59e0b" : "rgba(120,125,150,0.55)",
                 transition: "transform .22s cubic-bezier(.16,.9,.3,1), color .22s",
                 "&:hover": {
@@ -499,9 +500,9 @@ function FileGrid({
               }}
             >
               {starred ? (
-                <StarIcon sx={{ fontSize: 17 }} />
+                <StarIcon sx={{ fontSize: { xs: 14, sm: 17 } }} />
               ) : (
-                <StarBorderIcon sx={{ fontSize: 17 }} />
+                <StarBorderIcon sx={{ fontSize: { xs: 14, sm: 17 } }} />
               )}
             </IconButton>
           ) : null;
@@ -607,6 +608,8 @@ function FileGrid({
             transform: "translateY(-4px)",
             transition: "opacity .18s, transform .18s",
             pointerEvents: "auto",
+            /* 手指没有悬停：手机上别用这块看不见的区域挡住点开文件 */
+            display: { xs: "none", sm: "block" },
           } as const;
 
           if (view === "list") {
@@ -720,7 +723,7 @@ function FileGrid({
                     )}
                   </IconButton>
                 )}
-                <Box className="fd-quick" sx={{ ...quickSx, position: "static", opacity: 1, transform: "none" }}>
+                <Box className="fd-quick" sx={{ ...quickSx, position: "static", opacity: 1, transform: "none", display: "block" }}>
                   <QuickActions
                     file={file}
                     onRename={onRename}
@@ -754,13 +757,13 @@ function FileGrid({
                       boxShadow: "0 0 0 2px rgba(99,102,241,0.2)",
                     }
                   : null),
-                borderRadius: { xs: "14px", sm: "18px" },
-                padding: { xs: "10px", sm: "14px" },
-                minHeight: { xs: 106, sm: 132 },
+                borderRadius: { xs: "12px", sm: "18px" },
+                padding: { xs: "8px", sm: "14px" },
+                minHeight: { xs: 92, sm: 132 },
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                gap: { xs: "8px", sm: "12px" },
+                gap: { xs: "6px", sm: "12px" },
                 cursor: "default",
                 touchAction: "pan-y",
               }}
@@ -774,9 +777,9 @@ function FileGrid({
               <Box sx={{ display: "flex", alignItems: "flex-start" }}>
                 <Box
                   sx={{
-                    width: { xs: 40, sm: 52 },
-                    height: { xs: 40, sm: 52 },
-                    borderRadius: { xs: "12px", sm: "15px" },
+                    width: { xs: 31, sm: 52 },
+                    height: { xs: 31, sm: 52 },
+                    borderRadius: { xs: "9px", sm: "15px" },
                     display: "grid",
                     placeItems: "center",
                     overflow: "hidden",
@@ -804,12 +807,12 @@ function FileGrid({
                 </Box>
               </Box>
 
-              <Box sx={{ minWidth: 0, paddingRight: "20px" }}>
+              <Box sx={{ minWidth: 0, paddingRight: "14px" }}>
                 <Typography
                   sx={{
-                    fontSize: { xs: 12.8, sm: 14 },
+                    fontSize: { xs: 11.4, sm: 14 },
                     fontWeight: 600,
-                    lineHeight: 1.35,
+                    lineHeight: 1.3,
                     display: "-webkit-box",
                     WebkitLineClamp: 2,
                     WebkitBoxOrient: "vertical",
@@ -821,17 +824,22 @@ function FileGrid({
                 </Typography>
                 <Typography
                   sx={{
-                    fontSize: { xs: 10.5, sm: 12 },
+                    fontSize: { xs: 9.2, sm: 12 },
                     color: "text.secondary",
-                    marginTop: { xs: "2px", sm: "4px" },
+                    marginTop: { xs: "1px", sm: "4px" },
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                   }}
                 >
                   {isDirectory(file) ? "文件夹" : humanReadableSize(file.size)}
-                  {" · "}
-                  {formatTime(file.uploaded)}
+                  <Box
+                    component="span"
+                    sx={{ display: { xs: "none", sm: "inline" } }}
+                  >
+                    {" · "}
+                    {formatTime(file.uploaded)}
+                  </Box>
                 </Typography>
               </Box>
             </Box>

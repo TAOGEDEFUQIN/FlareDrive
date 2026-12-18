@@ -378,6 +378,8 @@ export default function UploadDock({
         maxWidth: "calc(100vw - 24px)",
         /* 宽屏时上传已经嵌进左侧栏了，这个浮层就不用了 */
         "@media (min-width:1600px)": { display: "none" },
+        /* 手机上上传挪进了左上角那页「存储 / 账号」里，底下不再挂一个 */
+        "@media (max-width:719.95px)": { display: "none" },
         ...ANIM,
       }}
     >

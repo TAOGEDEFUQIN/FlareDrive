@@ -109,10 +109,14 @@ export default function GreetingBar({
   bucket: DayBucket;
   /** 点问候框打开「存储 + 回收站 + 账号」面板 */
   onOpenHub: () => void;
-  /** inline：跟在页面流里；rail：出现在左侧空白栏的固定卡片 */
-  variant?: "inline" | "rail";
+  /**
+   * inline：跟在页面流里；rail：出现在左侧空白栏的固定卡片；
+   * phone：贴在手机屏幕左上角、顶格的一条，点了从左边推出整页面板
+   */
+  variant?: "inline" | "rail" | "phone";
 }) {
   const rail = variant === "rail";
+  const phone = variant === "phone";
   const lines = useMemo(() => {
     const now = new Date();
     const sun = sunOf(weather);
@@ -163,18 +167,36 @@ export default function GreetingBar({
         alignItems: "center",
         justifyContent: "flex-start",
         textAlign: "left",
-        gap: rail ? 1 : { xs: 0.85, sm: 1.4 },
+        gap: rail ? 1 : phone ? 1 : { xs: 0.85, sm: 1.4 },
         /* 宽屏左栏这张卡的高度，就是中间那条分区行的高度 */
-        height: rail ? 56 : "auto",
+        height: rail ? 56 : phone ? "calc(54px + env(safe-area-inset-top))" : "auto",
         boxSizing: "border-box",
-        margin: rail ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
-        padding: rail ? "8px 12px" : { xs: "5px 9px", sm: "9px 14px" },
-        borderRadius: { xs: "14px", sm: "16px" },
-        width: rail ? "100%" : "fit-content",
-        maxWidth: rail ? "100%" : "calc(100% - 54px)",
+        margin: rail ? 0 : phone ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
+        padding: rail
+          ? "8px 12px"
+          : phone
+          ? "calc(env(safe-area-inset-top) + 2px) 10px 2px 13px"
+          : { xs: "5px 9px", sm: "9px 14px" },
+        borderRadius: phone ? "0 0 18px 0" : { xs: "14px", sm: "16px" },
+        width: rail ? "100%" : phone ? "auto" : "fit-content",
+        maxWidth: rail ? "100%" : phone ? "none" : "calc(100% - 54px)",
+        ...(phone
+          ? {
+              position: "fixed",
+              top: 0,
+              left: 0,
+              /* 右边留出聊天那颗按钮的位置，两块各贴一角 */
+              right: 56,
+              zIndex: 1300,
+            }
+          : {}),
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
-            ? "rgba(22,25,42,0.66)"
+            ? phone
+              ? "rgba(15,18,33,0.92)"
+              : "rgba(22,25,42,0.66)"
+            : phone
+            ? "rgba(255,255,255,0.92)"
             : "rgba(255,255,255,0.7)",
         border: "1px solid",
         borderColor: (theme) =>
@@ -184,7 +206,14 @@ export default function GreetingBar({
         boxShadow: "0 18px 40px -32px rgba(18,22,45,0.6)",
         backdropFilter: "blur(18px) saturate(160%)",
         transition: "transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s",
-        animation: "fdGreetIn .95s cubic-bezier(.16,.9,.3,1) both",
+        "@keyframes fdPhoneBarIn": {
+          "0%": { opacity: 0, transform: "translateY(-16px)" },
+          "70%": { opacity: 1, transform: "translateY(2px)" },
+          "100%": { opacity: 1, transform: "none" },
+        },
+        animation: phone
+          ? "fdPhoneBarIn .52s cubic-bezier(.16,.9,.3,1) both"
+          : "fdGreetIn .95s cubic-bezier(.16,.9,.3,1) both",
         "&:hover": {
           transform: "translateY(-1px)",
           boxShadow: "0 22px 44px -30px rgba(79,70,229,0.7)",
@@ -193,16 +222,16 @@ export default function GreetingBar({
     >
       <Box
         sx={{
-          width: rail ? 32 : { xs: 24, sm: 34 },
-          height: rail ? 32 : { xs: 24, sm: 34 },
+          width: rail ? 32 : phone ? 27 : { xs: 24, sm: 34 },
+          height: rail ? 32 : phone ? 27 : { xs: 24, sm: 34 },
           flexShrink: 0,
-          borderRadius: rail ? "10px" : { xs: "8px", sm: "11px" },
+          borderRadius: rail ? "10px" : phone ? "9px" : { xs: "8px", sm: "11px" },
           display: "grid",
           placeItems: "center",
           background: "linear-gradient(135deg,#6366f1,#a855f7)",
           color: "#fff",
           fontWeight: 700,
-          fontSize: rail ? 14 : { xs: 11, sm: 15 },
+          fontSize: rail ? 14 : phone ? 12 : { xs: 11, sm: 15 },
           boxShadow: "0 12px 22px -14px rgba(99,102,241,0.9)",
           animation: "fdAvatarPop .85s cubic-bezier(.16,.9,.3,1) .35s both",
         }}
@@ -215,12 +244,12 @@ export default function GreetingBar({
           sx={{
             display: "flex",
             alignItems: "center",
-            gap: { xs: 0.75, sm: 1.1 },
+            gap: phone ? 0.7 : { xs: 0.75, sm: 1.1 },
           }}
         >
           <Typography
             sx={{
-              fontSize: rail ? 14 : { xs: 13, sm: 16.5 },
+              fontSize: rail ? 14 : phone ? 13.5 : { xs: 13, sm: 16.5 },
               fontWeight: 700,
               lineHeight: 1.2,
               whiteSpace: "nowrap",
@@ -238,9 +267,9 @@ export default function GreetingBar({
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "3px",
-                padding: { xs: "0 6px", sm: "1px 8px" },
+                padding: phone ? "0 6px" : { xs: "0 6px", sm: "1px 8px" },
                 borderRadius: "999px",
-                fontSize: rail ? 10.5 : { xs: 9, sm: 11 },
+                fontSize: rail ? 10.5 : phone ? 9 : { xs: 9, sm: 11 },
                 fontWeight: 600,
                 letterSpacing: "0.2px",
                 whiteSpace: "nowrap",
@@ -265,11 +294,11 @@ export default function GreetingBar({
         <Typography
           sx={{
             marginTop: "1px",
-            fontSize: rail ? 11 : { xs: 9.8, sm: 11.8 },
+            fontSize: rail ? 11 : phone ? 10 : { xs: 9.8, sm: 11.8 },
             color: "text.secondary",
-            lineHeight: 1.35,
+            lineHeight: 1.32,
             display: "-webkit-box",
-            WebkitLineClamp: { xs: 1, sm: 2 },
+            WebkitLineClamp: phone ? 1 : { xs: 1, sm: 2 },
             WebkitBoxOrient: "vertical",
             overflow: "hidden",
             animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .75s both",
@@ -284,7 +313,7 @@ export default function GreetingBar({
         <ExpandMoreRoundedIcon
           sx={{
             flexShrink: 0,
-            fontSize: { xs: 16, sm: 18 },
+            fontSize: phone ? 15 : { xs: 16, sm: 18 },
             color: "text.secondary",
             opacity: 0.7,
             animation: "fdLineIn .8s cubic-bezier(.16,.9,.3,1) .8s both",

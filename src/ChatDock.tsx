@@ -57,6 +57,15 @@ const ANIM = {
     "0%": { opacity: 1, transform: "none" },
     "100%": { opacity: 0, transform: "translateY(-12px) scale(.98)" },
   },
+  /* 手机端：整页从右边擦进来盖住主界面（抖音那种效果） */
+  "@keyframes fdCoverInRight": {
+    "0%": { transform: "translateX(102%)" },
+    "100%": { transform: "none" },
+  },
+  "@keyframes fdCoverOutRight": {
+    "0%": { transform: "none" },
+    "100%": { transform: "translateX(102%)" },
+  },
   "@keyframes fdChatRow": {
     "0%": { opacity: 0, transform: "translateY(8px)" },
     "100%": { opacity: 1, transform: "none" },
@@ -682,6 +691,88 @@ export default function ChatDock({
     </Box>
   );
 
+  /* 聊天 / 记事本 两个页签：宽屏右栏和手机整页共用一份 */
+  const tabsNode = (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 0.4,
+        margin: "8px 8px 4px",
+        padding: "3px",
+        borderRadius: "14px",
+        flexShrink: 0,
+        backgroundColor: (theme: { palette: { mode: string } }) =>
+          theme.palette.mode === "dark"
+            ? "rgba(255,255,255,0.05)"
+            : "rgba(99,102,241,0.08)",
+      }}
+    >
+      {(
+        [
+          { key: "chat", label: "聊天", icon: <ChatIcon /> },
+          { key: "note", label: "记事本", icon: <NoteIcon /> },
+        ] as const
+      ).map((item) => {
+        const activeTab = item.key === tab;
+        return (
+          <ButtonBase
+            key={item.key}
+            onClick={() => switchTab(item.key)}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 0.35,
+              padding: "7px 2px",
+              borderRadius: "11px",
+              fontSize: 12,
+              fontWeight: activeTab ? 700 : 600,
+              color: activeTab ? "#fff" : "text.secondary",
+              background: activeTab
+                ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                : "transparent",
+              boxShadow: activeTab
+                ? "0 12px 24px -18px rgba(99,102,241,0.95)"
+                : "none",
+              transition:
+                "background .32s cubic-bezier(.16,.9,.3,1), color .3s",
+              "& svg": { fontSize: 15 },
+              "&:hover": {
+                color: activeTab ? "#fff" : "text.primary",
+              },
+            }}
+          >
+            {item.icon}
+            {item.label}
+            {item.key === "chat" && unread > 0 && (
+              <Box
+                component="span"
+                sx={{
+                  minWidth: 15,
+                  height: 15,
+                  padding: "0 4px",
+                  borderRadius: 999,
+                  fontSize: 10,
+                  lineHeight: "15px",
+                  fontWeight: 700,
+                  backgroundColor: activeTab
+                    ? "rgba(255,255,255,0.3)"
+                    : "rgba(99,102,241,0.18)",
+                  color: activeTab ? "#fff" : "primary.main",
+                }}
+              >
+                {unread > 99 ? "99+" : unread}
+              </Box>
+            )}
+          </ButtonBase>
+        );
+      })}
+    </Box>
+  );
+
   const aliasDialog = (
     <Dialog
       open={aliasOpen}
@@ -807,85 +898,7 @@ export default function ChatDock({
                 animation: "fdGreetIn .62s cubic-bezier(.16,.9,.3,1) .12s both",
               }}
             >
-              {/* 聊天 / 记事本 两个页签 */}
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.4,
-                  margin: "8px 8px 4px",
-                  padding: "3px",
-                  borderRadius: "14px",
-                  flexShrink: 0,
-                  backgroundColor: (theme: { palette: { mode: string } }) =>
-                    theme.palette.mode === "dark"
-                      ? "rgba(255,255,255,0.05)"
-                      : "rgba(99,102,241,0.08)",
-                }}
-              >
-                {(
-                  [
-                    { key: "chat", label: "聊天", icon: <ChatIcon /> },
-                    { key: "note", label: "记事本", icon: <NoteIcon /> },
-                  ] as const
-                ).map((item) => {
-                  const activeTab = item.key === tab;
-                  return (
-                    <ButtonBase
-                      key={item.key}
-                      onClick={() => switchTab(item.key)}
-                      sx={{
-                        flex: 1,
-                        minWidth: 0,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 0.35,
-                        padding: "6px 2px",
-                        borderRadius: "11px",
-                        fontSize: 11.5,
-                        fontWeight: activeTab ? 700 : 600,
-                        color: activeTab ? "#fff" : "text.secondary",
-                        background: activeTab
-                          ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
-                          : "transparent",
-                        boxShadow: activeTab
-                          ? "0 12px 24px -18px rgba(99,102,241,0.95)"
-                          : "none",
-                        transition:
-                          "background .32s cubic-bezier(.16,.9,.3,1), color .3s",
-                        "& svg": { fontSize: 14 },
-                        "&:hover": {
-                          color: activeTab ? "#fff" : "text.primary",
-                        },
-                      }}
-                    >
-                      {item.icon}
-                      {item.label}
-                      {item.key === "chat" && unread > 0 && (
-                        <Box
-                          component="span"
-                          sx={{
-                            minWidth: 15,
-                            height: 15,
-                            padding: "0 4px",
-                            borderRadius: 999,
-                            fontSize: 10,
-                            lineHeight: "15px",
-                            fontWeight: 700,
-                            backgroundColor: activeTab
-                              ? "rgba(255,255,255,0.3)"
-                              : "rgba(99,102,241,0.18)",
-                            color: activeTab ? "#fff" : "primary.main",
-                          }}
-                        >
-                          {unread > 99 ? "99+" : unread}
-                        </Box>
-                      )}
-                    </ButtonBase>
-                  );
-                })}
-              </Box>
+              {tabsNode}
 
               {tab === "chat" ? (
                 <Box
@@ -947,8 +960,8 @@ export default function ChatDock({
       <Box
         sx={{
           position: "fixed",
-          top: { xs: 8, sm: 12 },
-          right: { xs: 10, sm: 18 },
+          top: mobile ? 0 : { xs: 8, sm: 12 },
+          right: mobile ? 0 : { xs: 10, sm: 18 },
           zIndex: 1245,
         }}
       >
@@ -959,33 +972,43 @@ export default function ChatDock({
             aria-haspopup="dialog"
             sx={{
               flexShrink: 0,
-              width: { xs: 36, sm: 42 },
-              height: { xs: 36, sm: 42 },
-              borderRadius: { xs: "12px", sm: "14px" },
+              boxSizing: "border-box",
+              width: mobile ? 52 : { xs: 36, sm: 42 },
+              height: mobile
+                ? "calc(54px + env(safe-area-inset-top))"
+                : { xs: 36, sm: 42 },
+              paddingTop: mobile ? "env(safe-area-inset-top)" : 0,
+              borderRadius: mobile ? "0 0 0 18px" : { xs: "12px", sm: "14px" },
               position: "relative",
               color: "primary.main",
               backgroundColor: (theme) =>
                 theme.palette.mode === "dark"
-                  ? "rgba(26,29,48,0.7)"
+                  ? mobile
+                    ? "rgba(15,18,33,0.92)"
+                    : "rgba(26,29,48,0.7)"
+                  : mobile
+                  ? "rgba(255,255,255,0.92)"
                   : "rgba(255,255,255,0.78)",
-              border: "1px solid",
+              border: mobile ? "none" : "1px solid",
               borderColor: (theme) =>
                 theme.palette.mode === "dark"
                   ? "rgba(255,255,255,0.09)"
                   : "rgba(255,255,255,0.9)",
-              boxShadow: "0 14px 30px -22px rgba(18,22,45,0.7)",
-              backdropFilter: "blur(14px)",
+              boxShadow: mobile
+                ? "0 18px 40px -32px rgba(18,22,45,0.6)"
+                : "0 14px 30px -22px rgba(18,22,45,0.7)",
+              backdropFilter: mobile ? "blur(18px) saturate(160%)" : "blur(14px)",
               transition: "transform .18s ease",
-              "&:hover": { transform: "translateY(-1px)" },
+              "&:hover": { transform: mobile ? "none" : "translateY(-1px)" },
             }}
           >
-            <ChatIcon sx={{ fontSize: { xs: 19, sm: 21 } }} />
+            <ChatIcon sx={{ fontSize: mobile ? 20 : { xs: 19, sm: 21 } }} />
             {unread > 0 && (
               <Box
                 sx={{
                   position: "absolute",
-                  top: -3,
-                  right: -3,
+                  top: mobile ? "calc(env(safe-area-inset-top) + 9px)" : -3,
+                  right: mobile ? 9 : -3,
                   minWidth: 16,
                   height: 16,
                   padding: "0 4px",
@@ -1029,32 +1052,23 @@ export default function ChatDock({
               mobile
                 ? {
                     position: "fixed",
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
+                    inset: 0,
                     zIndex: 1250,
                     display: "flex",
                     flexDirection: "column",
-                    height: "66vh",
-                    maxHeight: "min(620px, calc(100dvh - 56px))",
-                    borderRadius: "22px 22px 0 0",
-                    overflow: "hidden",
+                    boxSizing: "border-box",
+                    paddingTop: "env(safe-area-inset-top)",
                     paddingBottom: "env(safe-area-inset-bottom)",
+                    overflow: "hidden",
                     backgroundColor: (theme) =>
                       theme.palette.mode === "dark"
-                        ? "rgba(22,25,42,0.98)"
-                        : "rgba(255,255,255,0.99)",
-                    borderTop: "1px solid",
-                    borderColor: (theme) =>
-                      theme.palette.mode === "dark"
-                        ? "rgba(255,255,255,0.09)"
-                        : "rgba(99,102,241,0.14)",
-                    boxShadow: "0 -26px 60px -34px rgba(18,22,45,0.8)",
+                        ? "rgba(13,16,30,0.985)"
+                        : "rgba(252,252,255,0.99)",
                     backdropFilter: "blur(24px) saturate(160%)",
                     ...ANIM,
                     animation: closing
-                      ? "fdSheetDown .22s cubic-bezier(.4,0,1,1) both"
-                      : "fdSheetUp .3s cubic-bezier(.16,.9,.3,1) both",
+                      ? "fdCoverOutRight .22s cubic-bezier(.4,0,1,1) both"
+                      : "fdCoverInRight .3s cubic-bezier(.16,.9,.3,1) both",
                   }
                 : {
                     position: "fixed",
@@ -1086,31 +1100,26 @@ export default function ChatDock({
                   }
             }
           >
-            {mobile && (
+            {headerNode}
+            {mobile && tabsNode}
+            {mobile && tab === "note" ? (
               <Box
                 sx={{
-                  flexShrink: 0,
                   display: "flex",
-                  justifyContent: "center",
-                  padding: "7px 0 1px",
+                  flexDirection: "column",
+                  flexGrow: 1,
+                  minHeight: 0,
+                  padding: "0 4px",
                 }}
               >
-                <Box
-                  sx={{
-                    width: 38,
-                    height: 4,
-                    borderRadius: 999,
-                    backgroundColor: (theme) =>
-                      theme.palette.mode === "dark"
-                        ? "rgba(255,255,255,0.2)"
-                        : "rgba(18,22,45,0.14)",
-                  }}
-                />
+                <NotePadBody cwd={cwd} />
               </Box>
+            ) : (
+              <>
+                {listNode}
+                {inputNode}
+              </>
             )}
-            {headerNode}
-            {listNode}
-            {inputNode}
 
             {/* 电脑端左下角的缩放把手：往左拉变宽，往下拉变高 */}
             {!mobile && (

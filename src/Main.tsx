@@ -1822,6 +1822,8 @@ function Main({
           backdropFilter: "blur(12px)",
           /* 宽屏右侧栏里已经有记事本页签了，这个浮层按钮就不用了 */
           "@media (min-width:1600px)": { display: "none" },
+          /* 手机上记事本挪进右上角那页聊天的页签里，浮层按钮也不要了 */
+          "@media (max-width:719.95px)": { display: "none" },
         }}
         onClick={() => setShowTextPadDrawer(true)}
       >

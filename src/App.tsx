@@ -18,6 +18,7 @@ import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
 import LeftRail from "./LeftRail";
 import AccountHub from "./AccountHub";
+import PhoneHub from "./PhoneHub";
 import ChatDock from "./ChatDock";
 import MusicDock from "./MusicDock";
 import MediaViewer from "./MediaViewer";
@@ -83,6 +84,8 @@ function Workspace({
   const [hubOpen, setHubOpen] = useState(false);
   /* 三栏（左：问候+存储，右：聊天）只在真的排得下时才开，否则退回单栏 */
   const wide = useMediaQuery("(min-width:1600px)");
+  /* 手机：左右两栏的内容各自收进屏幕顶部那个按钮里，点开整页盖住主界面 */
+  const phone = useMediaQuery("(max-width:719.95px)");
   /* 两侧栏可以各自往边上收，中间的文件区顺势占回地方；记在本地 */
   const [leftOpen, setLeftOpen] = useState(() => {
     try {
@@ -197,6 +200,8 @@ function Workspace({
           "width .42s cubic-bezier(.16,.9,.3,1), left .42s cubic-bezier(.16,.9,.3,1)",
         padding: wide
           ? "14px 18px calc(18px + var(--fd-music-h, 0px))"
+          : phone
+          ? "calc(54px + env(safe-area-inset-top) + 8px) 12px calc(18px + var(--fd-music-h, 0px))"
           : "0 18px calc(18px + var(--fd-music-h, 0px))",
         boxSizing: "border-box",
       }}
@@ -222,6 +227,14 @@ function Workspace({
           onUpload={() =>
             window.dispatchEvent(new Event("flaredrive:refresh"))
           }
+        />
+      ) : phone ? (
+        <GreetingBar
+          variant="phone"
+          nickname={nickname}
+          weather={weather}
+          bucket={bucket}
+          onOpenHub={() => setHubOpen(true)}
         />
       ) : (
         <GreetingBar
@@ -276,8 +289,34 @@ function Workspace({
         onClose={() => setShowProgressDialog(false)}
       />
       <CleanupDialog open={showCleanup} onClose={() => setShowCleanup(false)} />
+      {/* 手机：点左上角问候条，从左边推出整页「存储 / 回收站 / 账号 / 上传」 */}
+      {phone && (
+        <PhoneHub
+          open={hubOpen}
+          onClose={() => setHubOpen(false)}
+          nickname={nickname}
+          weather={weather}
+          bucket={bucket}
+          mode={mode}
+          onToggleMode={onToggleMode}
+          onRenameNickname={onRenameNickname}
+          onOpenShares={() =>
+            window.dispatchEvent(new Event("flaredrive:open-shares"))
+          }
+          onCleanup={() => {
+            setHubOpen(false);
+            setShowCleanup(true);
+          }}
+          onLogout={onLogout}
+          onError={onError}
+          cwd={cwd}
+          onUpload={() =>
+            window.dispatchEvent(new Event("flaredrive:refresh"))
+          }
+        />
+      )}
       <AccountHub
-        open={hubOpen}
+        open={hubOpen && !phone}
         onClose={() => setHubOpen(false)}
         nickname={nickname}
         mode={mode}
