@@ -19,6 +19,7 @@ import {
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
 import {
   DayBucket,
+  NAME_KEY,
   bucketOf,
   prefersDark,
   readNickname,
@@ -231,23 +232,57 @@ function App() {
     };
   }, [authed]);
 
-  // 只有真正没有昵称时才问一次：本地没有就尝试从桶里的配置读回来
+  // 昵称以桶里的配置为准：每次进入都对齐一次，别的设备改过名字这里就能跟上。
+  // 桶里没有但本机有（老数据）就反向补传，两边都没有才弹框问一次。
   useEffect(() => {
-    if (!authed || readNickname()) return;
+    if (!authed) return;
     let alive = true;
-    loadRemoteNickname().then((remote) => {
-      if (!alive) return;
-      if (remote) {
-        writeNickname(remote);
-        setNickname(remote);
-      } else {
+
+    const sync = () => {
+      loadRemoteNickname().then((remote) => {
+        if (!alive) return;
+        const local = readNickname();
+        if (remote && remote !== local) {
+          writeNickname(remote);
+          setNickname(remote);
+          setAskName(false);
+          return;
+        }
+        if (remote) return;
+        if (local) {
+          saveRemoteNickname(local);
+          return;
+        }
         setAskName(true);
-      }
-    });
+      });
+    };
+
+    sync();
+
+    // 切回这个标签页时再对齐一次，避免另一台设备刚改完这边还是旧的
+    const onVisible = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+
     return () => {
       alive = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
   }, [authed]);
+
+  // 同一个浏览器开了多个标签页时，改名立刻同步到其它标签
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== NAME_KEY) return;
+      const next = (event.newValue ?? "").trim();
+      if (next) setNickname(next);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = () => setAuthed(false);
@@ -285,9 +320,12 @@ function App() {
     if (!name) return;
     setNameBusy(true);
     writeNickname(name);
-    saveRemoteNickname(name);
     setNickname(name);
     setAskName(false);
+    // 先让界面立刻见效，同时确保桶里写上；失败就再试一次
+    saveRemoteNickname(name).then((ok) => {
+      if (!ok) saveRemoteNickname(name);
+    });
     setNameBusy(false);
   };
 
