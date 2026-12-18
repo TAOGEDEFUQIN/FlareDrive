@@ -100,7 +100,7 @@ export default function LeftRail({
               onError={onError}
             />
           </Box>
-          <Box sx={{ alignSelf: "center", marginLeft: "6px" }}>
+          <Box sx={{ position: "absolute", right: -24, top: "50%", marginTop: "-28px" }}>
             <RailHandle side="left" title="收起左栏" onClick={onToggle} />
           </Box>
         </Box>

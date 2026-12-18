@@ -770,6 +770,10 @@ export default function ChatDock({
             data-fd="chathead"
             sx={{
               flexShrink: 0,
+              minHeight: 56,
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "center",
               borderRadius: "18px",
               overflow: "hidden",
               ...glassCard,
@@ -909,7 +913,14 @@ export default function ChatDock({
               )}
             </Box>
 
-            <Box sx={{ alignSelf: "center", marginLeft: "6px" }}>
+            <Box
+              sx={{
+                position: "absolute",
+                left: -24,
+                top: "50%",
+                marginTop: "-28px",
+              }}
+            >
               <RailHandle
                 side="right"
                 title="收起聊天栏"
