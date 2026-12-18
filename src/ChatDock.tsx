@@ -19,7 +19,9 @@ import {
 
 import {
   ChatMessage,
+  ChatLink,
   clearChat,
+  connectChat,
   fetchChat,
   hueOf,
   makeMessage,
@@ -174,6 +176,8 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [seenAt, setSeenAt] = useState(() => readSeen());
+  const [live, setLive] = useState(false);
+  const linkRef = useRef<ChatLink | null>(null);
   const [alias, setAlias] = useState(() => myAlias());
   const [aliasOpen, setAliasOpen] = useState(false);
   const [aliasDraft, setAliasDraft] = useState("");
@@ -181,8 +185,29 @@ export default function ChatDock({ nickname }: { nickname: string }) {
 
   const device = useMemo(() => myDeviceId(), []);
 
-  /* 轮询：页面在后台时先停一下，回来立刻补一次 */
+  /* 优先走 WebSocket：服务端一有消息就推过来，没有任何轮询延迟 */
   useEffect(() => {
+    const link = connectChat({
+      onHistory: (list) => {
+        setMessages(list);
+        setPending([]);
+      },
+      onMessage: (message) => {
+        setMessages((prev) => mergeMessages(prev, [message]));
+        setPending((prev) => prev.filter((item) => item.id !== message.id));
+      },
+      onStatus: setLive,
+    });
+    linkRef.current = link;
+    return () => {
+      link.close();
+      linkRef.current = null;
+    };
+  }, []);
+
+  /* 长连接不通时才退回轮询，保证离线也还能看历史 */
+  useEffect(() => {
+    if (live) return;
     let alive = true;
     const tick = async () => {
       if (document.hidden) return;
@@ -200,7 +225,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [live]);
 
   /* 面板打开或来新消息时更新已读位置 */
   useEffect(() => {
@@ -247,6 +272,10 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     setDraft("");
     setPending((prev) => [...prev, message]);
     setSending(true);
+    if (linkRef.current?.send({ type: "message", ...message })) {
+      setSending(false);
+      return;
+    }
     const list = await sendChat(message);
     setMessages(list);
     setPending((prev) => prev.filter((item) => item.id !== message.id));
@@ -260,9 +289,10 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   }, [alias, aliasDraft]);
 
   const handleClear = useCallback(async () => {
-    await clearChat();
     setMessages([]);
     setPending([]);
+    if (linkRef.current?.send({ type: "clear" })) return;
+    await clearChat();
   }, []);
 
   return (
@@ -383,9 +413,44 @@ export default function ChatDock({ nickname }: { nickname: string }) {
               }}
             >
               <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>
-                  设备聊天
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                  <Typography
+                    sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}
+                  >
+                    设备聊天
+                  </Typography>
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "3px",
+                      padding: "1px 6px",
+                      borderRadius: 999,
+                      backgroundColor: live
+                        ? "rgba(34,197,94,0.14)"
+                        : "rgba(148,163,184,0.18)",
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        width: 5,
+                        height: 5,
+                        borderRadius: "50%",
+                        backgroundColor: live ? "#22c55e" : "#94a3b8",
+                      }}
+                    />
+                    <Typography
+                      sx={{
+                        fontSize: 9,
+                        fontWeight: 700,
+                        lineHeight: 1.5,
+                        color: live ? "#16a34a" : "text.secondary",
+                      }}
+                    >
+                      {live ? "实时" : "同步中"}
+                    </Typography>
+                  </Box>
+                </Box>
                 <ButtonBase
                   onClick={() => {
                     setAliasDraft(alias);

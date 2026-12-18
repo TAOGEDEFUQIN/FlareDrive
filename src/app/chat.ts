@@ -1,3 +1,4 @@
+import { getCred } from "./auth";
 import { encodeKey } from "./utils";
 
 /**
@@ -169,4 +170,160 @@ export function writeSeen(at: number) {
   } catch (error) {
     /* ignore */
   }
+}
+
+/* ---------------- 实时推送：WebSocket 直连 Durable Object ---------------- */
+
+/** Pages 上没有绑定 CHAT_ROOM 时的备用地址，直接连 Worker */
+const CHAT_WS_FALLBACK = "flaredrive-chat.1966054738.workers.dev";
+
+async function hmacHex(secret: string, payload: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(payload)
+  );
+  return [...new Uint8Array(signature)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function normalizeMessages(raw: unknown): ChatMessage[] {
+  return normalize(raw);
+}
+
+/** 先试自己站点的 /api/chat，不通再退回 Worker 的域名 */
+export async function chatSocketUrls(): Promise<string[]> {
+  const cred = getCred();
+  if (!cred) return [];
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const sig = await hmacHex(cred.p, `/chat\n${exp}`);
+  const query = `exp=${exp}&sig=${sig}`;
+  const secure = window.location.protocol === "https:";
+  const scheme = secure ? "wss" : "ws";
+  return [
+    `${scheme}://${window.location.host}/api/chat?${query}`,
+    `wss://${CHAT_WS_FALLBACK}/ws?${query}`,
+  ];
+}
+
+export interface ChatLink {
+  close: () => void;
+  send: (payload: unknown) => boolean;
+}
+
+export interface ChatHandlers {
+  onHistory: (messages: ChatMessage[]) => void;
+  onMessage: (message: ChatMessage) => void;
+  onStatus: (connected: boolean) => void;
+}
+
+/**
+ * 建立长连接：连上之后消息是服务端主动推过来的，没有轮询。
+ * 断了会自己重连，两个地址轮流试。
+ */
+export function connectChat(handlers: ChatHandlers): ChatLink {
+  let closed = false;
+  let socket: WebSocket | null = null;
+  let attempt = 0;
+  let retry: number | undefined;
+
+  const schedule = (delay: number) => {
+    if (closed) return;
+    window.clearTimeout(retry);
+    retry = window.setTimeout(() => {
+      void connect();
+    }, delay);
+  };
+
+  const connect = async () => {
+    if (closed) return;
+    let urls: string[] = [];
+    try {
+      urls = await chatSocketUrls();
+    } catch (error) {
+      urls = [];
+    }
+    if (!urls.length) {
+      handlers.onStatus(false);
+      schedule(6000);
+      return;
+    }
+    const url = urls[attempt % urls.length];
+    let opened = false;
+    try {
+      socket = new WebSocket(url);
+    } catch (error) {
+      attempt += 1;
+      schedule(3000);
+      return;
+    }
+
+    socket.onopen = () => {
+      opened = true;
+      attempt = 0;
+      handlers.onStatus(true);
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(String(event.data)) as {
+          type?: string;
+          messages?: unknown;
+          message?: unknown;
+        };
+        if (data.type === "history") {
+          handlers.onHistory(normalizeMessages(data.messages));
+        } else if (data.type === "message" && data.message) {
+          const list = normalizeMessages([data.message]);
+          if (list[0]) handlers.onMessage(list[0]);
+        }
+      } catch (error) {
+        /* 忽略脏包 */
+      }
+    };
+
+    socket.onclose = () => {
+      socket = null;
+      handlers.onStatus(false);
+      if (!opened) attempt += 1;
+      // 连不上时逐步放慢重试，别一直打请求
+      schedule(opened ? 1500 : Math.min(900 * attempt, 15000));
+    };
+
+    socket.onerror = () => {
+      /* onclose 会紧跟着来 */
+    };
+  };
+
+  void connect();
+
+  return {
+    close: () => {
+      closed = true;
+      window.clearTimeout(retry);
+      try {
+        socket?.close();
+      } catch (error) {
+        /* ignore */
+      }
+      socket = null;
+    },
+    send: (payload: unknown) => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+      try {
+        socket.send(JSON.stringify(payload));
+        return true;
+      } catch (error) {
+        return false;
+      }
+    },
+  };
 }
