@@ -375,6 +375,27 @@ function Main({
 
   useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
+  /** 顶栏的「上传」按钮：打开上传抽屉 */
+  useEffect(() => {
+    const openUpload = () => setShowUploadDrawer(true);
+    window.addEventListener("flaredrive:upload", openUpload);
+    return () => window.removeEventListener("flaredrive:upload", openUpload);
+  }, []);
+
+  /** 顶栏的用量卡：点一下跳到「存储」分区 */
+  useEffect(() => {
+    const go = (event: Event) => {
+      const next = (event as CustomEvent).detail as Section | undefined;
+      if (!next || next === section) return;
+      runWithExit(() => {
+        setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
+        setSection(next);
+      }, EXIT_MS);
+    };
+    window.addEventListener("flaredrive:section", go);
+    return () => window.removeEventListener("flaredrive:section", go);
+  }, [section, runWithExit]);
+
   const navigate = useCallback(
     (next: string) => {
       if (next === cwdRef.current) return;

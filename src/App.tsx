@@ -1,5 +1,5 @@
 import { ThemeProvider } from "@mui/material/styles";
-import { CssBaseline, GlobalStyles, Snackbar, Stack } from "@mui/material";
+import { CssBaseline, GlobalStyles, Snackbar, Stack, Box } from "@mui/material";
 import React, { useEffect, useMemo, useState } from "react";
 
 import Header, { SortKey, ViewMode } from "./Header";
@@ -9,6 +9,7 @@ import ProgressDialog from "./ProgressDialog";
 import TransferStrip, { summarize } from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
+import UsageChip from "./UsageChip";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
@@ -97,31 +98,69 @@ function Workspace({
         boxSizing: "border-box",
       }}
     >
-      <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
-      <Header
-        search={search}
-        onSearchChange={setSearch}
-        view={view}
-        onViewChange={setView}
-        sort={sort}
-        onSortChange={setSort}
-        mode={mode}
-        onToggleMode={onToggleMode}
-        onShowProgress={() => setShowProgressDialog(true)}
-        onLogout={onLogout}
-        onCreateFolder={() =>
-          window.dispatchEvent(new Event("flaredrive:create-folder"))
-        }
-        transferCount={count}
-        transferPercent={percent}
-        transferType={transferType}
-        nickname={nickname}
-        onRenameNickname={onRenameNickname}
-        onCleanup={() => setShowCleanup(true)}
-        onOpenShares={() =>
-          window.dispatchEvent(new Event("flaredrive:open-shares"))
-        }
-      />
+      {/* 第一行：问候在左，用量概览在右，两侧都不空着 */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: { xs: "stretch", md: "flex-start" },
+          justifyContent: "space-between",
+          gap: 1,
+        }}
+      >
+        <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
+        <UsageChip />
+      </Box>
+
+      {/* 顶栏：品牌 + 搜索 + 操作收在一张卡里，滚动时吸顶 */}
+      <Box
+        data-fd="topbar"
+        sx={{
+          position: "sticky",
+          top: { xs: 8, sm: 12 },
+          zIndex: 10,
+          margin: { xs: "8px 12px 0", sm: "10px 18px 0" },
+          borderRadius: { xs: "18px", sm: "20px" },
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(24,27,45,0.74)"
+              : "rgba(255,255,255,0.74)",
+          border: "1px solid",
+          borderColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(255,255,255,0.9)",
+          boxShadow: "0 20px 45px -34px rgba(18,22,45,0.6)",
+          backdropFilter: "blur(18px) saturate(160%)",
+        }}
+      >
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+          view={view}
+          onViewChange={setView}
+          sort={sort}
+          onSortChange={setSort}
+          mode={mode}
+          onToggleMode={onToggleMode}
+          onShowProgress={() => setShowProgressDialog(true)}
+          onUpload={() =>
+            window.dispatchEvent(new Event("flaredrive:upload"))
+          }
+          onLogout={onLogout}
+          onCreateFolder={() =>
+            window.dispatchEvent(new Event("flaredrive:create-folder"))
+          }
+          transferCount={count}
+          transferPercent={percent}
+          transferType={transferType}
+          nickname={nickname}
+          onRenameNickname={onRenameNickname}
+          onCleanup={() => setShowCleanup(true)}
+          onOpenShares={() =>
+            window.dispatchEvent(new Event("flaredrive:open-shares"))
+          }
+        />
+      </Box>
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
       <ProgressDialog

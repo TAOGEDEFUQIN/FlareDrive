@@ -152,7 +152,7 @@ export default function GreetingBar({
         alignItems: "center",
         gap: { xs: 1, sm: 1.75 },
         margin: { xs: "10px 12px 0", sm: "20px 18px 0" },
-        padding: { xs: "7px 11px", sm: "12px 18px" },
+        padding: { xs: "6px 10px", sm: "12px 18px" },
         borderRadius: "18px",
         width: "fit-content",
         maxWidth: "calc(100% - 28px)",
@@ -172,8 +172,8 @@ export default function GreetingBar({
     >
       <Box
         sx={{
-          width: { xs: 28, sm: 42 },
-          height: { xs: 28, sm: 42 },
+          width: { xs: 26, sm: 42 },
+          height: { xs: 26, sm: 42 },
           flexShrink: 0,
           borderRadius: { xs: "9px", sm: "14px" },
           display: "grid",
@@ -181,7 +181,7 @@ export default function GreetingBar({
           background: "linear-gradient(135deg,#6366f1,#a855f7)",
           color: "#fff",
           fontWeight: 700,
-          fontSize: { xs: 12.5, sm: 18 },
+          fontSize: { xs: 11.5, sm: 18 },
           boxShadow: "0 14px 26px -16px rgba(99,102,241,0.9)",
           animation: "fdAvatarPop .85s cubic-bezier(.16,.9,.3,1) .35s both",
         }}
@@ -200,7 +200,7 @@ export default function GreetingBar({
         >
           <Typography
             sx={{
-              fontSize: { xs: 14.5, sm: 18 },
+              fontSize: { xs: 13.5, sm: 18 },
               fontWeight: 700,
               lineHeight: 1.25,
               whiteSpace: "nowrap",
@@ -245,7 +245,7 @@ export default function GreetingBar({
         <Typography
           sx={{
             marginTop: "1px",
-            fontSize: { xs: 10.8, sm: 12.5 },
+            fontSize: { xs: 10.2, sm: 12.5 },
             color: "text.secondary",
             lineHeight: 1.4,
             display: "-webkit-box",
@@ -261,5 +261,6 @@ export default function GreetingBar({
     </Box>
   );
 }
+
 
 
