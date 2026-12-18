@@ -617,8 +617,15 @@ export default function MediaViewer() {
         | { items: MediaItem[]; index: number }
         | undefined;
       if (!detail?.items?.length) return;
-      setItems(detail.items);
-      setIndex(Math.min(Math.max(detail.index, 0), detail.items.length - 1));
+      // 音频已经交给全局音乐播放器了，这里只留视频和图片，避免两处同时出声
+      const opened = detail.items[detail.index];
+      const list = detail.items.filter((item) => item.kind !== "audio");
+      if (!list.length) return;
+      const start = opened
+        ? list.findIndex((item) => item.key === opened.key)
+        : -1;
+      setItems(list);
+      setIndex(start < 0 ? 0 : start);
     };
     window.addEventListener("flaredrive:media", onOpen);
     return () => window.removeEventListener("flaredrive:media", onOpen);
@@ -711,6 +718,7 @@ export default function MediaViewer() {
 
   return (
     <Box
+      data-fd="viewer"
       sx={{
         position: "fixed",
         inset: 0,

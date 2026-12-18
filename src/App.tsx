@@ -11,6 +11,7 @@ import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
 import AccountHub from "./AccountHub";
 import ChatDock from "./ChatDock";
+import MusicDock from "./MusicDock";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
@@ -112,6 +113,7 @@ function Workspace({
         />
         <ChatDock nickname={nickname} />
       </Box>
+      <MusicDock />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main
         search={search}

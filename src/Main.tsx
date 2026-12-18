@@ -38,6 +38,7 @@ import FileGrid, {
 import UploadDrawer, { UploadFab } from "./UploadDrawer";
 import TextPadDrawer from "./TextPadDrawer";
 import { mediaKindOf, openMediaViewer } from "./MediaViewer";
+import { playTracks } from "./app/music";
 import { NameDialog, ConfirmDialog, MoveFolderDialog, FolderOption } from "./Dialogs";
 import SectionNav, { Section } from "./SectionNav";
 import LibraryView from "./LibraryView";
@@ -772,6 +773,21 @@ function Main({
     [visibleFiles]
   );
 
+  /** 把同一目录下的音频排成播放列表，从当前这首开始播 */
+  const playAudioFrom = useCallback((list: FileItem[], key: string) => {
+    const tracks = list
+      .filter((entry) => mediaKindOf(entry.key) === "audio")
+      .map((entry) => ({
+        key: entry.key,
+        name: extractFilename(entry.key),
+        size: entry.size,
+      }));
+    const at = tracks.findIndex((entry) => entry.key === key);
+    const safe =
+      tracks.length > 0 ? tracks : [{ key, name: extractFilename(key) }];
+    playTracks(safe, at < 0 ? 0 : at, true);
+  }, []);
+
   const handleOpen = useCallback(
     (file: FileItem) => {
       if (isDirectory(file)) {
@@ -779,7 +795,12 @@ function Main({
         return;
       }
       pushRecent(file);
-      // 视频 / 音频 / 图片走站内播放器，其它类型仍交给浏览器
+      // 音乐走全局播放器：关掉界面也继续播，右下角有悬浮窗
+      if (mediaKindOf(file.key) === "audio") {
+        playAudioFrom(visibleFiles, file.key);
+        return;
+      }
+      // 视频 / 图片走站内播放器，其它类型仍交给浏览器
       if (mediaKindOf(file.key)) {
         const at = mediaItems.findIndex((item) => item.key === file.key);
         openMediaViewer(mediaItems, at < 0 ? 0 : at);
@@ -787,7 +808,7 @@ function Main({
       }
       openFile(file.key).catch(onError);
     },
-    [navigate, onError, mediaItems]
+    [navigate, onError, mediaItems, visibleFiles, playAudioFrom]
   );
 
   /** 从「最近 / 收藏 / 相册」里打开：可能已经不在当前目录，单独播放 */
@@ -800,9 +821,13 @@ function Main({
       }
       pushRecent(file);
       const kind = mediaKindOf(file.key);
+      const source = list && list.length ? list : [file];
+      if (kind === "audio") {
+        playAudioFrom(source, file.key);
+        return;
+      }
       if (kind) {
         // 相册里点开时把同批图片一起带进去，左右就能直接翻
-        const source = list && list.length ? list : [file];
         const items = source
           .map((entry) => {
             const entryKind = mediaKindOf(entry.key);
@@ -824,7 +849,7 @@ function Main({
       }
       openFile(file.key).catch(onError);
     },
-    [navigate, onError]
+    [navigate, onError, playAudioFrom]
   );
 
   /** 收藏项定位到它所在的文件夹 */
