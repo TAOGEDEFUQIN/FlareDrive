@@ -418,8 +418,8 @@ export default function ChatDock({
 
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
-  /* 手机：聊天改成从底部顶上来的半屏抽屉，拇指够得到 */
-  const mobile = useMediaQuery("(max-width:899.95px)");
+  /* 手机：聊天改成从底部顶上来的半屏抽屉；平板按电脑那套走 */
+  const mobile = useMediaQuery("(max-width:719.95px)");
   const edge = mobile ? 10 : 18;
   const triggerTop = mobile ? 8 : 12;
   const triggerH = mobile ? 36 : 42;

@@ -1,60 +1,26 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Box, IconButton, Slider, Typography } from "@mui/material";
 import {
-  Box,
-  ButtonBase,
-  IconButton,
-  Slider,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import {
-  CloseRounded as CloseIcon,
-  DownloadRounded as DownloadIcon,
-  GraphicEqRounded as WaveIcon,
-  KeyboardArrowDownRounded as CollapseIcon,
   MusicNoteRounded as NoteIcon,
   PauseRounded as PauseIcon,
   PlayArrowRounded as PlayIcon,
-  RepeatOneRounded as RepeatOneIcon,
-  RepeatRounded as RepeatIcon,
-  ShuffleRounded as ShuffleIcon,
   SkipNextRounded as NextIcon,
   SkipPreviousRounded as PrevIcon,
-  VolumeOffRounded as MuteIcon,
-  VolumeUpRounded as VolumeIcon,
 } from "@mui/icons-material";
 
-import { downloadFile } from "./app/auth";
 import {
   MusicState,
-  cycleRepeat,
-  expandMusic,
   formatClock,
   musicState,
   next,
-  playIndex,
   prev,
   seek,
-  setRate,
-  setVolume,
-  stopMusic,
   subscribeMusic,
-  toggleMute,
   togglePlay,
-  toggleShuffle,
 } from "./app/music";
-
-const RATES = [0.75, 1, 1.25, 1.5, 2];
 
 function useMusic(): MusicState {
   return useSyncExternalStore(subscribeMusic, musicState, musicState);
-}
-
-function folderOf(key: string) {
-  const parts = key.split("/");
-  parts.pop();
-  const dir = parts.join("/");
-  return dir || "根目录";
 }
 
 const PILL = {
@@ -71,36 +37,40 @@ const PILL = {
   boxShadow: "0 26px 60px -34px rgba(18,22,45,0.85)",
 } as const;
 
+/**
+ * 底部正中的小播放器：一直在那儿，不收起、也不关。
+ * 上一首 / 暂停 / 下一首 + 一条能拖的进度条，要停就按暂停。
+ */
 export default function MusicDock() {
   const s = useMusic();
   const track = s.index >= 0 ? s.tracks[s.index] : null;
-  const hasTracks = s.tracks.length > 0;
+  const hasTrack = Boolean(track);
 
-  /* 小条固定钉在页面底部正中，不再跟着手跑；量一下高度，好给文件区留出地方 */
+  /* 量一下高度，好给文件区留出地方，别让内容被它挡住 */
   const pillRef = useRef<HTMLDivElement | null>(null);
   const [pillH, setPillH] = useState(46);
+  const [drag, setDrag] = useState<number | null>(null);
 
   useEffect(() => {
     const el = pillRef.current;
     if (!el) return;
     const h = el.offsetHeight;
     if (h) setPillH(h);
-  }, [s.expanded, s.tracks.length, s.index]);
+  }, [s.index, s.tracks.length, hasTrack]);
 
-  // 文件列表的底部留白 = 播放器高度 + 间距，滚到最底下也不会被挡住
   useEffect(() => {
     /* 手机上小条浮在底部导航栏之上，文件区本来就留了 170，不用再让 */
     const desktop = window.innerWidth >= 600;
-    const h = desktop && hasTracks && !s.expanded ? pillH + 30 : 0;
+    const h = desktop ? pillH + 30 : 0;
     document.documentElement.style.setProperty("--fd-music-h", `${h}px`);
     return () => {
       document.documentElement.style.setProperty("--fd-music-h", "0px");
     };
-  }, [hasTracks, s.expanded, pillH]);
+  }, [pillH]);
 
-  // 空格播放/暂停、Esc 收起、← → 快进快退：只在「没有在输入框里打字」时接管
+  // 空格播放/暂停、← → 快进快退：只在「没有在输入框里打字」时接管
   useEffect(() => {
-    if (!hasTracks) return;
+    if (!hasTrack) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName ?? "";
@@ -115,664 +85,240 @@ export default function MusicDock() {
       if (event.code === "Space") {
         event.preventDefault();
         togglePlay();
-      } else if (event.key === "Escape" && s.expanded) {
-        expandMusic(false);
-      } else if (event.key === "ArrowRight" && s.expanded) {
+      } else if (event.key === "ArrowRight") {
         seek(Math.min(s.duration || 0, s.time + 10));
-      } else if (event.key === "ArrowLeft" && s.expanded) {
+      } else if (event.key === "ArrowLeft") {
         seek(Math.max(0, s.time - 10));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hasTracks, s.expanded, s.duration, s.time]);
+  }, [hasTrack, s.duration, s.time]);
 
   const progress = s.duration > 0 ? (s.time / s.duration) * 100 : 0;
 
-  const download = useCallback(() => {
-    if (!track) return;
-    downloadFile(track.key, track.name).catch(() => undefined);
-  }, [track]);
+  const jumpTo = useCallback(
+    (percent: number) => {
+      if (!s.duration) return;
+      seek((percent / 100) * s.duration);
+    },
+    [s.duration]
+  );
 
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 768 : window.innerHeight;
-  const mobile = vw < 600;
-  const panelW = mobile ? vw - 20 : Math.min(356, vw - 24);
-  const panelMaxH = mobile ? Math.min(vh * 0.78, 560) : Math.min(vh * 0.72, 560);
+  /* 平板按电脑这一套排，只有窄屏手机才精简掉进度条 */
+  const compact = vw < 720;
+  const enabled = hasTrack;
 
-  if (!hasTracks || !track) return null;
+  const controlSx = {
+    flexShrink: 0,
+    width: 28,
+    height: 28,
+    color: "text.secondary",
+    "& svg": { fontSize: 19 },
+    "&.Mui-disabled": { color: "rgba(148,163,184,0.45)" },
+  } as const;
 
   return (
-    <>
-      {/* 收起态：钉在页面底部正中，跟着页面走，不跟手 */}
-      {!s.expanded && (
-        <>
-          <Box
-            ref={pillRef}
-            sx={{
-              position: "fixed",
-              zIndex: 1150,
-              left: "50%",
-              bottom: {
-                xs: "calc(78px + env(safe-area-inset-bottom))",
-                sm: "calc(14px + env(safe-area-inset-bottom))",
-              },
-              transform: "translateX(-50%)",
-              maxWidth: "calc(100vw - 16px)",
-            }}
-          >
-          <Box
-            sx={{
-              ...PILL,
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              gap: 0.5,
-              padding: "5px 6px 5px 5px",
-              borderRadius: "16px",
-              overflow: "hidden",
-              animation: "fdMusicPill .42s cubic-bezier(.16,.9,.3,1) both",
-              "@keyframes fdMusicPill": {
-                from: { opacity: 0, transform: "translateY(10px) scale(.94)" },
-                to: { opacity: 1, transform: "translateY(0) scale(1)" },
-              },
-              "@keyframes fdMusicSpin": {
-                from: { transform: "rotate(0deg)" },
-                to: { transform: "rotate(360deg)" },
-              },
-              "&:hover": {
-                boxShadow: "0 30px 66px -32px rgba(99,102,241,0.9)",
-              },
-              transition: "box-shadow .3s",
-            }}
-          >
-            <ButtonBase
-              onClick={() => expandMusic(true)}
-              aria-label="展开播放器"
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                padding: "2px 6px 2px 2px",
-                borderRadius: "10px",
-                minWidth: 0,
-              }}
-            >
-              <Box
-                sx={{
-                  width: 32,
-                  height: 32,
-                  flexShrink: 0,
-                  borderRadius: "50%",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "linear-gradient(135deg,#6366f1,#a855f7)",
-                  color: "#fff",
-                  boxShadow: "0 10px 20px -12px rgba(99,102,241,0.95)",
-                  animation: "fdMusicSpin 9s linear infinite",
-                  animationPlayState: s.playing ? "running" : "paused",
-                  "& svg": { fontSize: 17 },
-                }}
-              >
-                <NoteIcon />
-              </Box>
-              <Box sx={{ minWidth: 0, textAlign: "left" }}>
-                <Typography
-                  sx={{
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    lineHeight: 1.25,
-                    maxWidth: { xs: 118, sm: 168 },
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {track.name}
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: 10,
-                    color: "text.secondary",
-                    lineHeight: 1.2,
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {formatClock(s.time)} / {formatClock(s.duration)}
-                </Typography>
-              </Box>
-            </ButtonBase>
-
-            <IconButton
-              size="small"
-              onClick={togglePlay}
-              aria-label={s.playing ? "暂停" : "播放"}
-              sx={{
-                width: 30,
-                height: 30,
-                color: "#fff",
-                background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-                boxShadow: "0 10px 20px -14px rgba(99,102,241,0.95)",
-                "&:hover": {
-                  background: "linear-gradient(135deg,#4f46e5,#7c3aed)",
-                },
-              }}
-            >
-              {s.playing ? (
-                <PauseIcon sx={{ fontSize: 17 }} />
-              ) : (
-                <PlayIcon sx={{ fontSize: 17 }} />
-              )}
-            </IconButton>
-
-            <IconButton
-              size="small"
-              onClick={() => expandMusic(true)}
-              aria-label="展开"
-              sx={{ width: 26, height: 26, color: "text.secondary" }}
-            >
-              <CollapseIcon
-                sx={{ fontSize: 17, transform: "rotate(180deg)" }}
-              />
-            </IconButton>
-
-            <IconButton
-              size="small"
-              onClick={stopMusic}
-              aria-label="停止播放"
-              sx={{ width: 26, height: 26, color: "text.secondary" }}
-            >
-              <CloseIcon sx={{ fontSize: 15 }} />
-            </IconButton>
-
-            <Box
-              sx={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 2,
-                backgroundColor: "rgba(99,102,241,0.16)",
-              }}
-            >
-              <Box
-                sx={{
-                  height: "100%",
-                  width: `${progress}%`,
-                  background: "linear-gradient(90deg,#6366f1,#a855f7)",
-                  transition: "width .3s linear",
-                }}
-              />
-            </Box>
-          </Box>
-          </Box>
-        </>
-      )}
-
-      {/* 展开态：微信那种播放页，同样从底部正中往上长 */}
-      {s.expanded && (
+    <Box
+      data-fd="musicpill"
+      sx={{
+        position: "fixed",
+        zIndex: 1150,
+        left: "50%",
+        bottom: {
+          xs: "calc(74px + env(safe-area-inset-bottom))",
+          sm: "calc(14px + env(safe-area-inset-bottom))",
+        },
+        transform: "translateX(-50%)",
+        width: compact ? "min(94vw, 420px)" : "min(600px, calc(100vw - 32px))",
+      }}
+    >
+      <Box
+        ref={pillRef}
+        sx={{
+          ...PILL,
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          gap: compact ? "4px" : "8px",
+          padding: compact ? "5px 6px 6px 6px" : "6px 12px 6px 8px",
+          borderRadius: "16px",
+          overflow: "hidden",
+          animation: "fdMusicPill .42s cubic-bezier(.16,.9,.3,1) both",
+          "@keyframes fdMusicPill": {
+            from: { opacity: 0, transform: "translateY(10px) scale(.94)" },
+            to: { opacity: 1, transform: "translateY(0) scale(1)" },
+          },
+          "@keyframes fdMusicSpin": {
+            from: { transform: "rotate(0deg)" },
+            to: { transform: "rotate(360deg)" },
+          },
+          "&:hover": { boxShadow: "0 30px 66px -32px rgba(99,102,241,0.9)" },
+          transition: "box-shadow .3s",
+        }}
+      >
         <Box
           sx={{
-            position: "fixed",
-            zIndex: 1150,
-            left: "50%",
-            transform: "translateX(-50%)",
-            bottom: {
-              xs: "calc(78px + env(safe-area-inset-bottom))",
-              sm: "calc(14px + env(safe-area-inset-bottom))",
-            },
-            width: panelW,
-            maxHeight: panelMaxH,
+            width: 34,
+            height: 34,
+            flexShrink: 0,
+            borderRadius: "50%",
+            display: "grid",
+            placeItems: "center",
+            color: "#fff",
+            background: enabled
+              ? "linear-gradient(135deg,#6366f1,#a855f7)"
+              : "rgba(148,163,184,0.32)",
+            boxShadow: enabled ? "0 10px 20px -12px rgba(99,102,241,0.95)" : "none",
+            animation: "fdMusicSpin 9s linear infinite",
+            animationPlayState: s.playing ? "running" : "paused",
+            "& svg": { fontSize: 17 },
           }}
         >
-          <Box
+          <NoteIcon />
+        </Box>
+
+        <Box
+          sx={{
+            minWidth: 0,
+            flexGrow: compact ? 1 : 0,
+            flexShrink: 1,
+            flexBasis: compact ? "auto" : 168,
+            maxWidth: compact ? undefined : 210,
+          }}
+        >
+          <Typography
             sx={{
-              ...PILL,
-              display: "flex",
-              flexDirection: "column",
-              borderRadius: "24px",
+              fontSize: 12.5,
+              fontWeight: 600,
+              lineHeight: 1.25,
+              whiteSpace: "nowrap",
               overflow: "hidden",
-              animation: "fdMusicExpand .38s cubic-bezier(.16,.9,.3,1) both",
-              "@keyframes fdMusicSpin": {
-                from: { transform: "rotate(0deg)" },
-                to: { transform: "rotate(360deg)" },
-              },
-              "@keyframes fdMusicExpand": {
-                from: { opacity: 0, transform: "translateY(14px) scale(.96)" },
-                to: { opacity: 1, transform: "translateY(0) scale(1)" },
-              },
+              textOverflow: "ellipsis",
+              color: enabled ? "text.primary" : "text.secondary",
             }}
           >
-            {/* 顶栏 */}
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                padding: "12px 12px 4px 16px",
-              }}
-            >
-              <Typography
-                sx={{
-                  flex: 1,
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  letterSpacing: "1.4px",
-                  color: "text.secondary",
-                }}
-              >
-                正在播放 · {s.tracks.length} 首
-              </Typography>
-              <Tooltip title="下载这首">
-                <IconButton
-                  size="small"
-                  onClick={download}
-                  sx={{ color: "text.secondary", width: 28, height: 28 }}
-                >
-                  <DownloadIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="收起（继续播放）">
-                <IconButton
-                  size="small"
-                  onClick={() => expandMusic(false)}
-                  sx={{ color: "text.secondary", width: 28, height: 28 }}
-                >
-                  <CollapseIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="停止并关闭">
-                <IconButton
-                  size="small"
-                  onClick={stopMusic}
-                  sx={{ color: "text.secondary", width: 28, height: 28 }}
-                >
-                  <CloseIcon sx={{ fontSize: 15 }} />
-                </IconButton>
-              </Tooltip>
-            </Box>
-
-            {/* 封面 + 曲名 */}
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1.5,
-                padding: "6px 16px 2px",
-              }}
-            >
-              <Box
-                sx={{
-                  position: "relative",
-                  width: { xs: 68, sm: 82 },
-                  height: { xs: 68, sm: 82 },
-                  flexShrink: 0,
-                  borderRadius: "20px",
-                  display: "grid",
-                  placeItems: "center",
-                  background:
-                    "linear-gradient(135deg,#6366f1,#a855f7 62%,#f472b6)",
-                  color: "#fff",
-                  boxShadow: "0 22px 40px -26px rgba(99,102,241,1)",
-                  overflow: "hidden",
-                  animation: "fdMusicSpin 14s linear infinite",
-                  animationPlayState: s.playing ? "running" : "paused",
-                  "&::after": {
-                    content: '""',
-                    position: "absolute",
-                    inset: "34%",
-                    borderRadius: "50%",
-                    border: "2px solid rgba(255,255,255,0.42)",
-                  },
-                }}
-              >
-                <WaveIcon sx={{ fontSize: { xs: 26, sm: 30 }, opacity: 0.95 }} />
-              </Box>
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography
-                  sx={{
-                    fontSize: { xs: 14.5, sm: 15.5 },
-                    fontWeight: 700,
-                    lineHeight: 1.3,
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                    wordBreak: "break-all",
-                  }}
-                >
-                  {track.name}
-                </Typography>
-                <Typography
-                  sx={{
-                    marginTop: "3px",
-                    fontSize: 11,
-                    color: "text.secondary",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {folderOf(track.key)}
-                  {s.loading ? " · 缓冲中…" : ""}
-                </Typography>
-                {s.error && (
-                  <Typography
-                    sx={{ marginTop: "3px", fontSize: 10.5, color: "error.main" }}
-                  >
-                    {s.error}
-                  </Typography>
-                )}
-              </Box>
-            </Box>
-
-            {/* 进度 */}
-            <Box sx={{ padding: "2px 16px 0" }}>
-              <Slider
-                size="small"
-                min={0}
-                max={Math.max(s.duration, 1)}
-                value={Math.min(s.time, Math.max(s.duration, 1))}
-                onChange={(_, value) => seek(Number(value))}
-                aria-label="播放进度"
-                sx={{
-                  color: "primary.main",
-                  padding: "8px 0",
-                  "& .MuiSlider-thumb": {
-                    width: 11,
-                    height: 11,
-                    boxShadow: "0 4px 12px -4px rgba(99,102,241,0.9)",
-                  },
-                  "& .MuiSlider-rail": { opacity: 0.18 },
-                }}
-              />
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 10,
-                  color: "text.secondary",
-                  fontVariantNumeric: "tabular-nums",
-                  marginTop: "-4px",
-                }}
-              >
-                <span>{formatClock(s.time)}</span>
-                <span>{formatClock(s.duration)}</span>
-              </Box>
-            </Box>
-
-            {/* 主控制 */}
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                padding: "4px 18px 0",
-              }}
-            >
-              <Tooltip title={s.shuffle ? "随机播放：开" : "随机播放：关"}>
-                <IconButton
-                  size="small"
-                  onClick={toggleShuffle}
-                  sx={{
-                    color: s.shuffle ? "primary.main" : "text.secondary",
-                    width: 34,
-                    height: 34,
-                  }}
-                >
-                  <ShuffleIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-              </Tooltip>
-
-              <IconButton
-                onClick={prev}
-                aria-label="上一首"
-                sx={{ color: "text.primary", width: 40, height: 40 }}
-              >
-                <PrevIcon sx={{ fontSize: 26 }} />
-              </IconButton>
-
-              <IconButton
-                onClick={togglePlay}
-                aria-label={s.playing ? "暂停" : "播放"}
-                sx={{
-                  width: 50,
-                  height: 50,
-                  color: "#fff",
-                  background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
-                  boxShadow: "0 18px 34px -18px rgba(99,102,241,1)",
-                  "&:hover": {
-                    background: "linear-gradient(135deg,#4f46e5,#7c3aed)",
-                  },
-                }}
-              >
-                {s.playing ? (
-                  <PauseIcon sx={{ fontSize: 27 }} />
-                ) : (
-                  <PlayIcon sx={{ fontSize: 27 }} />
-                )}
-              </IconButton>
-
-              <IconButton
-                onClick={next}
-                aria-label="下一首"
-                sx={{ color: "text.primary", width: 40, height: 40 }}
-              >
-                <NextIcon sx={{ fontSize: 26 }} />
-              </IconButton>
-
-              <Tooltip
-                title={
-                  s.repeat === "all"
-                    ? "列表循环"
-                    : s.repeat === "one"
-                    ? "单曲循环"
-                    : "不循环"
-                }
-              >
-                <IconButton
-                  size="small"
-                  onClick={cycleRepeat}
-                  sx={{
-                    color:
-                      s.repeat === "off" ? "text.secondary" : "primary.main",
-                    width: 34,
-                    height: 34,
-                  }}
-                >
-                  {s.repeat === "one" ? (
-                    <RepeatOneIcon sx={{ fontSize: 18 }} />
-                  ) : (
-                    <RepeatIcon sx={{ fontSize: 18 }} />
-                  )}
-                </IconButton>
-              </Tooltip>
-            </Box>
-
-            {/* 音量 / 倍速 */}
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                padding: "2px 16px 0",
-              }}
-            >
-              <IconButton
-                size="small"
-                onClick={toggleMute}
-                aria-label={s.muted ? "取消静音" : "静音"}
-                sx={{ color: "text.secondary", width: 28, height: 28 }}
-              >
-                {s.muted || s.volume === 0 ? (
-                  <MuteIcon sx={{ fontSize: 17 }} />
-                ) : (
-                  <VolumeIcon sx={{ fontSize: 17 }} />
-                )}
-              </IconButton>
-              <Slider
-                size="small"
-                min={0}
-                max={1}
-                step={0.01}
-                value={s.muted ? 0 : s.volume}
-                onChange={(_, value) => setVolume(Number(value))}
-                aria-label="音量"
-                sx={{
-                  flex: 1,
-                  color: "text.secondary",
-                  padding: "8px 0",
-                  "& .MuiSlider-thumb": { width: 9, height: 9 },
-                  "& .MuiSlider-rail": { opacity: 0.2 },
-                }}
-              />
-              <ButtonBase
-                onClick={() => {
-                  const at = RATES.indexOf(s.rate);
-                  setRate(RATES[(at + 1) % RATES.length]);
-                }}
-                sx={{
-                  padding: "3px 9px",
-                  borderRadius: "999px",
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  color: s.rate === 1 ? "text.secondary" : "primary.main",
-                  border: "1px solid",
-                  borderColor:
-                    s.rate === 1 ? "rgba(148,163,184,0.28)" : "rgba(99,102,241,0.4)",
-                  backgroundColor:
-                    s.rate === 1 ? "transparent" : "rgba(99,102,241,0.1)",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                {s.rate}×
-              </ButtonBase>
-            </Box>
-
-            {/* 播放列表 */}
-            <Box
-              sx={{
-                marginTop: "6px",
-                borderTop: "1px solid",
-                borderColor: (theme) =>
-                  theme.palette.mode === "dark"
-                    ? "rgba(255,255,255,0.07)"
-                    : "rgba(99,102,241,0.1)",
-                padding: "8px 8px 10px",
-                overflowY: "auto",
-                maxHeight: { xs: 148, sm: 176 },
-                scrollbarWidth: "thin",
-              }}
-            >
-              {s.tracks.map((item, index) => {
-                const active = index === s.index;
-                return (
-                  <ButtonBase
-                    key={`${item.key}-${index}`}
-                    onClick={() => playIndex(index)}
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 1,
-                      width: "100%",
-                      padding: "7px 8px",
-                      borderRadius: "12px",
-                      textAlign: "left",
-                      backgroundColor: active
-                        ? "rgba(99,102,241,0.12)"
-                        : "transparent",
-                      transition: "background .25s",
-                      "&:hover": {
-                        backgroundColor: active
-                          ? "rgba(99,102,241,0.16)"
-                          : "rgba(99,102,241,0.07)",
-                      },
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: 18,
-                        flexShrink: 0,
-                        display: "grid",
-                        placeItems: "center",
-                        color: active ? "primary.main" : "text.secondary",
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {active ? (
-                        <Box
-                          sx={{
-                            display: "flex",
-                            alignItems: "flex-end",
-                            gap: "2px",
-                            height: 12,
-                            "@keyframes fdBars": {
-                              "0%,100%": { transform: "scaleY(.35)" },
-                              "50%": { transform: "scaleY(1)" },
-                            },
-                            "& span": {
-                              display: "block",
-                              width: "2.5px",
-                              height: "100%",
-                              borderRadius: 999,
-                              backgroundColor: "primary.main",
-                              transformOrigin: "bottom",
-                              animation: "fdBars .9s ease-in-out infinite",
-                              animationPlayState: s.playing ? "running" : "paused",
-                            },
-                            "& span:nth-of-type(2)": {
-                              animationDelay: ".18s",
-                            },
-                            "& span:nth-of-type(3)": {
-                              animationDelay: ".36s",
-                            },
-                          }}
-                        >
-                          <span />
-                          <span />
-                          <span />
-                        </Box>
-                      ) : (
-                        index + 1
-                      )}
-                    </Box>
-                    <Box sx={{ minWidth: 0, flex: 1 }}>
-                      <Typography
-                        sx={{
-                          fontSize: 12.5,
-                          fontWeight: active ? 700 : 500,
-                          lineHeight: 1.3,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          color: active ? "primary.main" : "text.primary",
-                        }}
-                      >
-                        {item.name}
-                      </Typography>
-                      <Typography
-                        sx={{
-                          fontSize: 10,
-                          color: "text.secondary",
-                          lineHeight: 1.3,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {folderOf(item.key)}
-                      </Typography>
-                    </Box>
-                  </ButtonBase>
-                );
-              })}
-            </Box>
-          </Box>
+            {track?.name || "还没有在放歌"}
+          </Typography>
+          <Typography
+            sx={{
+              fontSize: 10,
+              color: "text.secondary",
+              lineHeight: 1.3,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {enabled
+              ? `${formatClock(s.time)} / ${formatClock(s.duration)}`
+              : "点一个音频文件就能听"}
+          </Typography>
         </Box>
-      )}
 
-    </>
+        <IconButton
+          size="small"
+          onClick={prev}
+          disabled={!enabled}
+          aria-label="上一首"
+          sx={{ ...controlSx, width: 26, height: 26 }}
+        >
+          <PrevIcon />
+        </IconButton>
+
+        <IconButton
+          size="small"
+          onClick={togglePlay}
+          disabled={!enabled}
+          aria-label={s.playing ? "暂停" : "播放"}
+          sx={{
+            flexShrink: 0,
+            width: 32,
+            height: 32,
+            color: "#fff",
+            background: enabled
+              ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+              : "rgba(148,163,184,0.45)",
+            boxShadow: enabled ? "0 10px 20px -14px rgba(99,102,241,0.95)" : "none",
+            "&:hover": {
+              background: "linear-gradient(135deg,#4f46e5,#7c3aed)",
+            },
+            "&.Mui-disabled": { color: "rgba(255,255,255,0.72)" },
+          }}
+        >
+          {s.playing ? (
+            <PauseIcon sx={{ fontSize: 18 }} />
+          ) : (
+            <PlayIcon sx={{ fontSize: 18 }} />
+          )}
+        </IconButton>
+
+        <IconButton
+          size="small"
+          onClick={next}
+          disabled={!enabled}
+          aria-label="下一首"
+          sx={{ ...controlSx, width: 26, height: 26 }}
+        >
+          <NextIcon />
+        </IconButton>
+
+        {!compact && (
+          <Slider
+            size="small"
+            min={0}
+            max={100}
+            step={0.5}
+            value={drag ?? progress}
+            onChange={(_, value) => setDrag(Number(value))}
+            onChangeCommitted={(_, value) => {
+              jumpTo(Number(value));
+              setDrag(null);
+            }}
+            disabled={!enabled || s.duration <= 0}
+            aria-label="播放进度"
+            sx={{
+              flexGrow: 1,
+              minWidth: 110,
+              color: "primary.main",
+              padding: "10px 0",
+              "& .MuiSlider-thumb": {
+                width: 10,
+                height: 10,
+                boxShadow: "0 4px 12px -4px rgba(99,102,241,0.9)",
+              },
+              "& .MuiSlider-rail": { opacity: 0.18 },
+              "& .MuiSlider-track": { border: "none" },
+              "&.Mui-disabled": { color: "rgba(148,163,184,0.4)" },
+            }}
+          />
+        )}
+
+        {/* 手机上没地方放进度条，就用底部那条细线示意 */}
+        {compact && (
+          <Box
+            sx={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 2,
+              backgroundColor: "rgba(99,102,241,0.16)",
+            }}
+          >
+            <Box
+              sx={{
+                height: "100%",
+                width: `${progress}%`,
+                background: "linear-gradient(90deg,#6366f1,#a855f7)",
+                transition: "width .3s linear",
+              }}
+            />
+          </Box>
+        )}
+      </Box>
+    </Box>
   );
 }
