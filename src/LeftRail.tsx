@@ -2,6 +2,7 @@ import { Box } from "@mui/material";
 
 import GreetingBar from "./GreetingBar";
 import { AccountHubBody } from "./AccountHub";
+import UploadDock from "./UploadDrawer";
 import { RailHandle, RailTab } from "./RailHandles";
 import { DayBucket } from "./app/persona";
 import { WeatherInfo } from "./app/weather";
@@ -24,6 +25,8 @@ export default function LeftRail({
   onCleanup,
   onLogout,
   onError,
+  cwd,
+  onUpload,
 }: {
   open: boolean;
   onToggle: () => void;
@@ -37,6 +40,8 @@ export default function LeftRail({
   onCleanup: () => void;
   onLogout: () => void;
   onError: (error: Error) => void;
+  cwd: string;
+  onUpload: () => void;
 }) {
   return (
     <>
@@ -85,20 +90,28 @@ export default function LeftRail({
               minWidth: 0,
               minHeight: 0,
               display: "flex",
+              flexDirection: "column",
+              gap: "10px",
               animation: "fdGreetIn .62s cubic-bezier(.16,.9,.3,1) .12s both",
             }}
           >
-            <AccountHubBody
-              active
-              compact
-              mode={mode}
-              onToggleMode={onToggleMode}
-              onRenameNickname={onRenameNickname}
-              onOpenShares={onOpenShares}
-              onCleanup={onCleanup}
-              onLogout={onLogout}
-              onError={onError}
-            />
+            <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
+              <AccountHubBody
+                active
+                compact
+                mode={mode}
+                onToggleMode={onToggleMode}
+                onRenameNickname={onRenameNickname}
+                onOpenShares={onOpenShares}
+                onCleanup={onCleanup}
+                onLogout={onLogout}
+                onError={onError}
+              />
+            </Box>
+            {/* 上传入口直接铺在栏底，跟着这一栏一起收放 */}
+            <Box sx={{ flexShrink: 0 }}>
+              <UploadDock inline cwd={cwd} onUpload={onUpload} />
+            </Box>
           </Box>
           <Box sx={{ position: "absolute", right: -24, top: "50%", marginTop: "-28px" }}>
             <RailHandle side="left" title="收起左栏" onClick={onToggle} />

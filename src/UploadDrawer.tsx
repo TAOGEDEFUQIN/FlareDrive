@@ -133,15 +133,18 @@ function DockRow({
 }
 
 export default function UploadDock({
-  open,
+  open = true,
   setOpen,
   cwd,
   onUpload,
+  inline = false,
 }: {
-  open: boolean;
-  setOpen: (open: boolean) => void;
+  open?: boolean;
+  setOpen?: (open: boolean) => void;
   cwd: string;
   onUpload: () => void;
+  /** inline：直接嵌在左栏里，跟着栏一起收放，没有自己的收起按钮 */
+  inline?: boolean;
 }) {
   const uploadEnqueue = useUploadEnqueue();
   const tasks = useTransferQueue();
@@ -223,6 +226,140 @@ export default function UploadDock({
   ];
 
   const total = rows.length + 1; // 末尾还有一行「传输任务」
+  const shown = inline || visible;
+
+  const panel = (
+    <Box
+      sx={{
+        width: "100%",
+        padding: "7px",
+        borderRadius: inline ? "20px" : "18px",
+        backgroundColor: (theme) =>
+          inline
+            ? theme.palette.mode === "dark"
+              ? "rgba(20,23,40,0.72)"
+              : "rgba(255,255,255,0.72)"
+            : theme.palette.mode === "dark"
+            ? "rgba(22,25,42,0.9)"
+            : "rgba(255,255,255,0.92)",
+        border: "1px solid",
+        borderColor: (theme) =>
+          theme.palette.mode === "dark"
+            ? "rgba(255,255,255,0.07)"
+            : "rgba(255,255,255,0.9)",
+        boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
+        backdropFilter: "blur(18px) saturate(160%)",
+        animation: inline
+          ? "fdGreetIn .62s cubic-bezier(.16,.9,.3,1) .18s both"
+          : closing
+          ? "fdDockPanelOut .16s ease-in both"
+          : "fdDockPanelIn .32s cubic-bezier(.16,.9,.3,1) both",
+      }}
+    >
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.5,
+          padding: "2px 4px 4px 7px",
+        }}
+      >
+        <Typography
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            fontSize: 10.5,
+            fontWeight: 700,
+            letterSpacing: "0.2px",
+            color: "text.secondary",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          上传到「{cwd || "根目录"}」
+        </Typography>
+        {!inline && (
+          <ButtonBase
+            onClick={() => setOpen?.(false)}
+            aria-label="收起上传"
+            sx={{
+              flexShrink: 0,
+              width: 22,
+              height: 22,
+              borderRadius: "7px",
+              color: "text.secondary",
+              "&:hover": { color: "primary.main" },
+              "& svg": { fontSize: 16 },
+            }}
+          >
+            <ExpandMoreIcon />
+          </ButtonBase>
+        )}
+      </Box>
+
+      {rows.map((row, index) => (
+        <DockRow
+          key={row.key}
+          index={index}
+          total={total}
+          closing={closing}
+          icon={row.icon}
+          title={row.title}
+          hint={row.hint}
+          onClick={row.onClick}
+        />
+      ))}
+
+      <Box
+        sx={{
+          height: 1,
+          margin: "5px 6px",
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(18,22,45,0.08)",
+        }}
+      />
+
+      <DockRow
+        index={rows.length}
+        total={total}
+        closing={closing}
+        icon={
+          running?.type === "download" ? (
+            <CloudDownloadIcon />
+          ) : (
+            <CloudUploadIcon />
+          )
+        }
+        title="传输任务"
+        hint={
+          count > 0
+            ? `${
+                running
+                  ? running.type === "download"
+                    ? "正在下载"
+                    : "正在上传"
+                  : "排队中"
+              } · ${percent.toFixed(0)}%`
+            : "查看进度、暂停、续传"
+        }
+        badge={count > 0 ? `${count}` : undefined}
+        onClick={() =>
+          window.dispatchEvent(new Event("flaredrive:show-progress"))
+        }
+      />
+    </Box>
+  );
+
+  if (inline) {
+    return (
+      <Box data-fd="uploaddock" sx={{ width: "100%", ...ANIM }}>
+        {panel}
+      </Box>
+    );
+  }
 
   return (
     <Box
@@ -239,127 +376,18 @@ export default function UploadDock({
         flexDirection: "column",
         alignItems: "flex-start",
         maxWidth: "calc(100vw - 24px)",
+        /* 宽屏时上传已经嵌进左侧栏了，这个浮层就不用了 */
+        "@media (min-width:1600px)": { display: "none" },
         ...ANIM,
       }}
     >
-      {visible ? (
-        <Box
-          sx={{
-            width: { xs: "min(224px, calc(100vw - 96px))", sm: 224 },
-            padding: "7px",
-            borderRadius: "18px",
-            backgroundColor: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(22,25,42,0.9)"
-                : "rgba(255,255,255,0.92)",
-            border: "1px solid",
-            borderColor: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(255,255,255,0.08)"
-                : "rgba(255,255,255,0.95)",
-            boxShadow: "0 26px 60px -34px rgba(18,22,45,0.8)",
-            backdropFilter: "blur(22px) saturate(160%)",
-            animation: closing
-              ? "fdDockPanelOut .16s ease-in both"
-              : "fdDockPanelIn .32s cubic-bezier(.16,.9,.3,1) both",
-          }}
-        >
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 0.5,
-              padding: "2px 4px 4px 7px",
-            }}
-          >
-            <Typography
-              sx={{
-                flexGrow: 1,
-                minWidth: 0,
-                fontSize: 10.5,
-                fontWeight: 700,
-                letterSpacing: "0.2px",
-                color: "text.secondary",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              上传到「{cwd || "根目录"}」
-            </Typography>
-            <ButtonBase
-              onClick={() => setOpen(false)}
-              aria-label="收起上传"
-              sx={{
-                flexShrink: 0,
-                width: 22,
-                height: 22,
-                borderRadius: "7px",
-                color: "text.secondary",
-                "&:hover": { color: "primary.main" },
-                "& svg": { fontSize: 16 },
-              }}
-            >
-              <ExpandMoreIcon />
-            </ButtonBase>
-          </Box>
-
-          {rows.map((row, index) => (
-            <DockRow
-              key={row.key}
-              index={index}
-              total={total}
-              closing={closing}
-              icon={row.icon}
-              title={row.title}
-              hint={row.hint}
-              onClick={row.onClick}
-            />
-          ))}
-
-          <Box
-            sx={{
-              height: 1,
-              margin: "5px 6px",
-              backgroundColor: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(18,22,45,0.08)",
-            }}
-          />
-
-          <DockRow
-            index={rows.length}
-            total={total}
-            closing={closing}
-            icon={
-              running?.type === "download" ? (
-                <CloudDownloadIcon />
-              ) : (
-                <CloudUploadIcon />
-              )
-            }
-            title="传输任务"
-            hint={
-              count > 0
-                ? `${
-                    running
-                      ? running.type === "download"
-                        ? "正在下载"
-                        : "正在上传"
-                      : "排队中"
-                  } · ${percent.toFixed(0)}%`
-                : "查看进度、暂停、续传"
-            }
-            badge={count > 0 ? `${count}` : undefined}
-            onClick={() =>
-              window.dispatchEvent(new Event("flaredrive:show-progress"))
-            }
-          />
+      {shown ? (
+        <Box sx={{ width: { xs: "min(224px, calc(100vw - 96px))", sm: 224 } }}>
+          {panel}
         </Box>
       ) : (
         <ButtonBase
-          onClick={() => setOpen(true)}
+          onClick={() => setOpen?.(true)}
           aria-label="展开上传"
           sx={{
             display: "flex",

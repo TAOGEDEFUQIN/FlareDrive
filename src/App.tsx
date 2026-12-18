@@ -7,7 +7,7 @@ import {
   Stack,
   useMediaQuery,
 } from "@mui/material";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { SortKey, ViewMode } from "./Header";
 import LoginDialog from "./LoginDialog";
@@ -26,6 +26,7 @@ import CleanupDialog from "./CleanupDialog";
 import { TransferQueueProvider } from "./app/transferQueue";
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
 import { setReservedRight } from "./app/float";
+import { getCwd, subscribeCwd } from "./app/cwd";
 import {
   DayBucket,
   NAME_KEY,
@@ -107,16 +108,30 @@ function Workspace({
       /* ignore */
     }
   };
-  /* 顶部那张问候卡 / 聊天头卡一直贴在两头，中间这一列就固定让出它们的位置 */
-  const reserved = 24 + 316 + 316;
+  /* 顶部那张问候卡 / 聊天头卡一直贴在两头：栏收起来后内容才往那边铺 */
+  const leftInset = wide ? (leftOpen ? 316 : 16) : 0;
+  const rightInset = wide ? (rightOpen ? 316 : 16) : 0;
+  const bothHidden = wide && !leftOpen && !rightOpen;
+  const cwd = useSyncExternalStore(subscribeCwd, getCwd, () => "");
 
   // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
 
   // 右侧聊天栏占着 300 + 两侧留白：悬浮件别往那块里跑
   useEffect(() => {
-    setReservedRight(wide ? 332 : 0);
+    setReservedRight(wide && rightOpen ? 332 : 0);
     return () => setReservedRight(0);
-  }, [wide]);
+  }, [wide, rightOpen]);
+
+  // 分区行永远留在两张头卡中间，栏收起来时内容铺开了它也不跟着跑
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--fd-nav-shift",
+      wide ? `${(rightInset - leftInset) / 2}px` : "0px"
+    );
+    return () => {
+      document.documentElement.style.setProperty("--fd-nav-shift", "0px");
+    };
+  }, [wide, leftInset, rightInset]);
 
   // 分区行和左边的问候卡对齐同一个高度
   useEffect(() => {
@@ -144,8 +159,13 @@ function Workspace({
         zIndex: 1,
         height: "100%",
         width: "100%",
-        maxWidth: wide ? `min(1280px, calc(100vw - ${reserved}px))` : 1280,
+        maxWidth: wide
+          ? bothHidden
+            ? "calc(100vw - 36px)"
+            : `min(1280px, calc(100vw - ${leftInset + rightInset}px))`
+          : 1280,
         margin: "0 auto",
+        left: wide ? (leftInset - rightInset) / 2 : 0,
         transition:
           "max-width .4s cubic-bezier(.16,.9,.3,1), left .4s cubic-bezier(.16,.9,.3,1)",
         padding: wide
@@ -171,6 +191,10 @@ function Workspace({
           onCleanup={() => setShowCleanup(true)}
           onLogout={onLogout}
           onError={onError}
+          cwd={cwd}
+          onUpload={() =>
+            window.dispatchEvent(new Event("flaredrive:refresh"))
+          }
         />
       ) : (
         <GreetingBar

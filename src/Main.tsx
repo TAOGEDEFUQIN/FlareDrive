@@ -1367,7 +1367,20 @@ function Main({
         uploadEnqueue(...plain.map((file) => ({ file, basedir: cwd })));
       }}
     >
-      <Box sx={{ display: { xs: "none", sm: "block" } }}>
+      <Box
+        sx={{
+          display: { xs: "none", sm: "block" },
+          /* 宽屏：分区行始终留在左右两张头卡中间，内容铺开时它不跟着跑 */
+          "@media (min-width:1600px)": {
+            maxWidth: "calc(100vw - 656px)",
+            marginLeft: "auto",
+            marginRight: "auto",
+            position: "relative",
+            left: "var(--fd-nav-shift, 0px)",
+            transition: "left .4s cubic-bezier(.16,.9,.3,1)",
+          },
+        }}
+      >
         <SectionNav
           value={section}
           onChange={(next) => {
