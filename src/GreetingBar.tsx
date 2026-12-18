@@ -179,7 +179,7 @@ export default function GreetingBar({
         padding: { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: { xs: "14px", sm: "16px" },
         width: "fit-content",
-        maxWidth: "calc(100% - 20px)",
+        maxWidth: "calc(100% - 54px)",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(22,25,42,0.66)"

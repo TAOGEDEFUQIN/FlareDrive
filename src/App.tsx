@@ -9,6 +9,7 @@ import ProgressDialog from "./ProgressDialog";
 import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
+import ChatDock from "./ChatDock";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
@@ -119,6 +120,7 @@ function Workspace({
             )
           }
         />
+        <ChatDock nickname={nickname} />
       </Box>
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main
