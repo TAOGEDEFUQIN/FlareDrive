@@ -34,7 +34,7 @@ function FileGridSkeleton({ view }: { view: "grid" | "list" }) {
           theme.palette.mode === "dark"
             ? "rgba(255,255,255,0.05)"
             : "rgba(255,255,255,0.8)",
-        animation: `fdRise .8s cubic-bezier(.16,.9,.3,1) ${index * 0.06}s both`,
+        animation: `fdRise .52s cubic-bezier(.16,.9,.3,1) ${index * 0.035}s both`,
       }}
     >
       <Box
@@ -87,3 +87,4 @@ function FileGridSkeleton({ view }: { view: "grid" | "list" }) {
 }
 
 export default FileGridSkeleton;
+

@@ -81,10 +81,7 @@ function EntryRow({
         backdropFilter: "blur(14px)",
         transition:
           "transform .24s cubic-bezier(.16,.9,.3,1), border-color .24s, background-color .24s",
-        animation: `fdRise .7s cubic-bezier(.16,.9,.3,1) ${Math.min(
-          index,
-          12
-        ) * 0.05}s both`,
+        animation: `fdRise .48s cubic-bezier(.16,.9,.3,1) ${Math.min(index, 12) * 0.03}s both`,
         "&:hover": {
           transform: "translateY(-2px)",
           borderColor: "rgba(99,102,241,0.45)",
@@ -292,3 +289,4 @@ function LibraryView({
 }
 
 export default LibraryView;
+

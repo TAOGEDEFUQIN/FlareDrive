@@ -190,7 +190,7 @@ function StorageView() {
             "linear-gradient(135deg, rgba(99,102,241,0.16), rgba(139,92,246,0.1))",
           border: "1px solid rgba(99,102,241,0.28)",
           boxShadow: "0 26px 50px -40px rgba(99,102,241,0.9)",
-          animation: "fdRise .8s cubic-bezier(.16,.9,.3,1) both",
+          animation: "fdRise .55s cubic-bezier(.16,.9,.3,1) both",
         }}
       >
         <Box sx={{ display: "flex", alignItems: "flex-end", gap: 1 }}>
@@ -358,3 +358,4 @@ function StorageView() {
 }
 
 export default StorageView;
+

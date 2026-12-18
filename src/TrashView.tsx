@@ -126,10 +126,7 @@ function TrashView({
                       : "rgba(255,255,255,0.9)",
                   boxShadow: "0 18px 36px -34px rgba(18,22,45,0.7)",
                   backdropFilter: "blur(14px)",
-                  animation: `fdRise .7s cubic-bezier(.16,.9,.3,1) ${Math.min(
-                    index,
-                    10
-                  ) * 0.05}s both`,
+                  animation: `fdRise .48s cubic-bezier(.16,.9,.3,1) ${Math.min(index, 10) * 0.03}s both`,
                   opacity: busy ? 0.6 : 1,
                   transition: "opacity .2s",
                 }}
@@ -208,3 +205,4 @@ function TrashView({
 }
 
 export default TrashView;
+

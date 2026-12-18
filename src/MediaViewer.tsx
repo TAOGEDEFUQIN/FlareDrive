@@ -133,6 +133,8 @@ interface GestureState {
   startTy: number;
   startDist: number;
   startScale: number;
+  /** 这一轮手势里图被真正拖/缩过，松手后要吃掉随之而来的 click */
+  moved: boolean;
 }
 
 const IDLE_GESTURE: GestureState = {
@@ -143,6 +145,7 @@ const IDLE_GESTURE: GestureState = {
   startTy: 0,
   startDist: 0,
   startScale: 1,
+  moved: false,
 };
 
 /**
@@ -177,11 +180,15 @@ function ImageStage({
     instantTimer.current = window.setTimeout(() => setInstant(false), 160);
   }, []);
   useEffect(() => () => window.clearTimeout(instantTimer.current), []);
+  useEffect(() => () => window.clearTimeout(suppressTimer.current), []);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<GestureState>({ ...IDLE_GESTURE });
+  // 拖动 / 缩放 / 滑动切图之后，紧跟的那个 click 不能算“点空白关闭”
+  const suppressClick = useRef(false);
+  const suppressTimer = useRef<number | undefined>(undefined);
   // 手势回调里要读到最新的缩放/位移，用一份镜像避开闭包过期
   const live = useRef({ scale: 1, x: 0, y: 0 });
   live.current = { scale, x: pos.x, y: pos.y };
@@ -313,6 +320,7 @@ function ImageStage({
               startTy: current.y,
               startDist: Math.hypot(a.x - b.x, a.y - b.y),
               startScale: current.scale,
+              moved: false,
             };
             markInstant();
             return;
@@ -325,6 +333,7 @@ function ImageStage({
             startTy: current.y,
             startDist: 0,
             startScale: current.scale,
+            moved: false,
           };
           if (current.scale > MIN_SCALE) setDragging(true);
         }}
@@ -346,6 +355,7 @@ function ImageStage({
               MAX_SCALE,
               Math.max(MIN_SCALE, state.startScale * ratio)
             );
+            state.moved = true;
             markInstant();
             setScale(next);
             setPos(
@@ -359,6 +369,12 @@ function ImageStage({
           }
 
           if (state.mode === "pan") {
+            if (
+              Math.abs(event.clientX - state.startX) > 4 ||
+              Math.abs(event.clientY - state.startY) > 4
+            ) {
+              state.moved = true;
+            }
             setPos(
               clampPos(
                 live.current.scale,
@@ -372,11 +388,25 @@ function ImageStage({
           const start = gesture.current;
           pointers.current.delete(event.pointerId);
 
+          // 拖过 / 缩过之后，松手会跟一个 click；不拦住它就会把查看器关掉
+          if (start.moved) {
+            suppressClick.current = true;
+            window.clearTimeout(suppressTimer.current);
+            suppressTimer.current = window.setTimeout(() => {
+              suppressClick.current = false;
+            }, 350);
+          }
+
           if (start.mode === "swipe" && items.length > 1) {
             const dx = event.clientX - start.startX;
             const dy = event.clientY - start.startY;
             if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
               onStep(dx < 0 ? 1 : -1);
+              suppressClick.current = true;
+              window.clearTimeout(suppressTimer.current);
+              suppressTimer.current = window.setTimeout(() => {
+                suppressClick.current = false;
+              }, 350);
             }
           }
 
@@ -411,6 +441,10 @@ function ImageStage({
           zoomAt(next, event.clientX, event.clientY);
         }}
         onClick={(event) => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            return;
+          }
           if (event.target === event.currentTarget) onClose();
         }}
         sx={{

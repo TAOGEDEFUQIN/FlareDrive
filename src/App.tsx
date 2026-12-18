@@ -303,8 +303,8 @@ function App() {
               "0%": { opacity: 1, transform: "none", filter: "blur(0px)" },
               "100%": {
                 opacity: 0,
-                transform: "translateY(-26px) scale(0.9)",
-                filter: "blur(6px)",
+                transform: "translateY(-22px) scale(0.92)",
+                filter: "blur(5px)",
               },
             },
             /* 整块元素（问候栏、工具栏、面包屑）入场 */
@@ -356,23 +356,49 @@ function App() {
                 filter: "blur(8px)",
               },
             },
-            /* 分区整体退场：先稳住，后半程才收拢淡出，卡片抽走的动作才看得清 */
+            /* 分区整体退场：前 3/4 稳住，等卡片抽完，最后 70ms 才轻轻收一下尾 */
             "@keyframes fdPaneOut": {
               "0%": { opacity: 1, transform: "none", filter: "blur(0px)" },
-              "55%": { opacity: 1, transform: "translateY(-4px)", filter: "blur(0px)" },
+              "72%": { opacity: 0.98, transform: "translateY(-3px)", filter: "blur(0px)" },
               "100%": {
                 opacity: 0,
-                transform: "translateY(-16px) scale(0.985)",
-                filter: "blur(4px)",
+                transform: "translateY(-12px) scale(0.994)",
+                filter: "blur(3px)",
               },
             },
             /* 新分区上来时也别硬切：轻微上浮淡入，接住上一屏的余韵 */
             "@keyframes fdPaneIn": {
-              "0%": { opacity: 0, transform: "translateY(8px)" },
+              "0%": { opacity: 0, transform: "translateY(10px)" },
               "100%": { opacity: 1, transform: "none" },
             },
             ".fd-pane": {
-              animation: "fdPaneIn .3s cubic-bezier(.16,.9,.3,1) both",
+              animation: "fdPaneIn .26s cubic-bezier(.16,.9,.3,1) both",
+            },
+            /* 非首次进入（切 Tab / 换目录）：卡片别再用首次入场那套慢动作，
+               压到 0.44s + 26ms 阶梯，和整页淡入几乎同时落定 */
+            "body:not(.fd-intro) .fd-grid-item": {
+              animation: "fdRise .44s cubic-bezier(.16,.9,.3,1) both",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(2)": {
+              animationDelay: "26ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(3)": {
+              animationDelay: "52ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(4)": {
+              animationDelay: "78ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(5)": {
+              animationDelay: "104ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(6)": {
+              animationDelay: "130ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(7)": {
+              animationDelay: "156ms",
+            },
+            "body:not(.fd-intro) .fd-grid-item:nth-of-type(n+8)": {
+              animationDelay: "182ms",
             },
             /* 骨架屏流光 */
             "@keyframes fdShimmer": {
@@ -425,23 +451,25 @@ function App() {
             ".fd-intro .fd-grid-item:nth-of-type(6)": { animationDelay: "1160ms" },
             ".fd-intro .fd-grid-item:nth-of-type(7)": { animationDelay: "1240ms" },
             ".fd-intro .fd-grid-item:nth-of-type(n+8)": { animationDelay: "1320ms" },
-            /* 切换目录时：整页先压着不动，卡片一张接一张向上抽走，最后整块淡出。
-               总时长固定 240ms，和 Main 里换内容的时机对齐，不会被半路截断。 */
+            /* 切换目录时：整页先压着不动，卡片一张接一张向上抽走（150ms，8ms 阶梯，
+               最晚 206ms 收完），最后整块再淡出收尾。
+               总时长固定 240ms，和 Main 里换内容的时机严格对齐，不会被半路截断。 */
             ".fd-leave .fd-pane": {
-              animation: "fdPaneOut 240ms cubic-bezier(.4,0,.6,1) both",
+              animation: "fdPaneOut 240ms cubic-bezier(.4,0,.6,1) both !important",
               pointerEvents: "none",
             },
             ".fd-leave .fd-grid-item": {
-              animation: "fdCardOut 170ms cubic-bezier(.4,0,.7,.25) both",
+              animation:
+                "fdCardOut 150ms cubic-bezier(.4,0,.7,.25) both !important",
               pointerEvents: "none",
             },
-            ".fd-leave .fd-grid-item:nth-of-type(2)": { animationDelay: "10ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(3)": { animationDelay: "20ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(4)": { animationDelay: "30ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(5)": { animationDelay: "40ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(6)": { animationDelay: "50ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(7)": { animationDelay: "60ms" },
-            ".fd-leave .fd-grid-item:nth-of-type(n+8)": { animationDelay: "70ms" },
+            ".fd-leave .fd-grid-item:nth-of-type(2)": { animationDelay: "8ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(3)": { animationDelay: "16ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(4)": { animationDelay: "24ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(5)": { animationDelay: "32ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(6)": { animationDelay: "40ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(7)": { animationDelay: "48ms !important" },
+            ".fd-leave .fd-grid-item:nth-of-type(n+8)": { animationDelay: "56ms !important" },
             /* 退出登录时整页依次撤出 */
             "body.fd-exiting [data-fd]": {
               animation: "fdPartOut .36s cubic-bezier(.5,0,.75,.2) both !important",
