@@ -153,7 +153,9 @@ function Workspace({
           : 0,
         transition:
           "max-width .4s cubic-bezier(.16,.9,.3,1), left .4s cubic-bezier(.16,.9,.3,1)",
-        padding: wide ? "14px 18px 18px" : "0 18px 18px",
+        padding: wide
+          ? "14px 18px calc(18px + var(--fd-music-h, 0px))"
+          : "0 18px calc(18px + var(--fd-music-h, 0px))",
         boxSizing: "border-box",
       }}
     >

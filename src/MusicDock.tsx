@@ -89,7 +89,9 @@ export default function MusicDock() {
 
   // 文件列表的底部留白 = 播放器高度 + 间距，滚到最底下也不会被挡住
   useEffect(() => {
-    const h = hasTracks && !s.expanded ? pillH + 30 : 0;
+    /* 手机上小条浮在底部导航栏之上，文件区本来就留了 170，不用再让 */
+    const desktop = window.innerWidth >= 600;
+    const h = desktop && hasTracks && !s.expanded ? pillH + 30 : 0;
     document.documentElement.style.setProperty("--fd-music-h", `${h}px`);
     return () => {
       document.documentElement.style.setProperty("--fd-music-h", "0px");
@@ -151,7 +153,10 @@ export default function MusicDock() {
               position: "fixed",
               zIndex: 1150,
               left: "50%",
-              bottom: "calc(14px + env(safe-area-inset-bottom))",
+              bottom: {
+                xs: "calc(78px + env(safe-area-inset-bottom))",
+                sm: "calc(14px + env(safe-area-inset-bottom))",
+              },
               transform: "translateX(-50%)",
               maxWidth: "calc(100vw - 16px)",
             }}
@@ -312,7 +317,10 @@ export default function MusicDock() {
             zIndex: 1150,
             left: "50%",
             transform: "translateX(-50%)",
-            bottom: "calc(14px + env(safe-area-inset-bottom))",
+            bottom: {
+              xs: "calc(78px + env(safe-area-inset-bottom))",
+              sm: "calc(14px + env(safe-area-inset-bottom))",
+            },
             width: panelW,
             maxHeight: panelMaxH,
           }}
