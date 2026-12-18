@@ -7,12 +7,15 @@ import { encodeKey } from "./utils";
  */
 const CHAT_KEY = "_$flaredrive$/chat.json";
 const DEVICE_KEY = "flaredrive.chat.device";
+const ALIAS_KEY = "flaredrive.chat.alias";
 const SEEN_KEY = "flaredrive.chat.seen";
 const MAX = 200;
 
 export interface ChatMessage {
   id: string;
   name: string;
+  /** 这台设备自己的小名，比如「手机 3F2A」，用来区分同一个人手上的不同设备 */
+  alias?: string;
   text: string;
   at: number;
   device: string;
@@ -30,10 +33,48 @@ export function myDeviceId(): string {
   }
 }
 
-export function makeMessage(name: string, text: string): ChatMessage {
+/** 没有自定义名字时的默认小名：按设备类型 + 设备号后四位 */
+export function defaultAlias(): string {
+  const id = myDeviceId().replace(/[^a-z0-9]/gi, "");
+  const code = id.slice(-4).toUpperCase();
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua);
+  return `${mobile ? "手机" : "电脑"} ${code}`;
+}
+
+export function myAlias(): string {
+  try {
+    const saved = localStorage.getItem(ALIAS_KEY);
+    if (saved && saved.trim()) return saved.trim();
+  } catch (error) {
+    /* ignore */
+  }
+  return defaultAlias();
+}
+
+export function saveAlias(alias: string) {
+  try {
+    const clean = alias.trim().slice(0, 16);
+    if (clean) localStorage.setItem(ALIAS_KEY, clean);
+  } catch (error) {
+    /* ignore */
+  }
+}
+
+/** 同一个设备号永远得到同一个色相，用来给每个发送方一个固定颜色 */
+export function hueOf(device: string): number {
+  let hash = 0;
+  for (let i = 0; i < device.length; i += 1) {
+    hash = (hash * 31 + device.charCodeAt(i)) % 360;
+  }
+  return hash;
+}
+
+export function makeMessage(name: string, text: string, alias?: string): ChatMessage {
   return {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     name: name || "匿名设备",
+    alias: alias?.trim() || myAlias(),
     text,
     at: Date.now(),
     device: myDeviceId(),
@@ -50,6 +91,7 @@ function normalize(raw: unknown): ChatMessage[] {
     .map((msg) => ({
       id: String(msg.id ?? `${msg.at}`),
       name: String(msg.name ?? "设备"),
+      alias: typeof msg.alias === "string" ? msg.alias : undefined,
       text: msg.text,
       at: msg.at,
       device: String(msg.device ?? ""),

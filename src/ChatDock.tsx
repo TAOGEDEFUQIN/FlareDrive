@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Box, ButtonBase, IconButton, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  ButtonBase,
+  Dialog,
+  IconButton,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import {
   ChatBubbleOutlineRounded as ChatIcon,
   DeleteOutlineRounded as TrashIcon,
+  EditRounded as EditIcon,
   SendRounded as SendIcon,
 } from "@mui/icons-material";
 
@@ -11,10 +21,13 @@ import {
   ChatMessage,
   clearChat,
   fetchChat,
+  hueOf,
   makeMessage,
   mergeMessages,
+  myAlias,
   myDeviceId,
   readSeen,
+  saveAlias,
   sendChat,
   writeSeen,
 } from "./app/chat";
@@ -45,15 +58,26 @@ function clockOf(at: number) {
   return `${hh}:${mm}`;
 }
 
+/** 谁能看懂这条是谁发的：账号昵称 + 这台设备的小名 */
+function labelOf(message: ChatMessage) {
+  const alias = message.alias?.trim();
+  if (!alias) return message.name;
+  if (!message.name || message.name === alias) return alias;
+  return `${message.name} · ${alias}`;
+}
+
 function Bubble({
   message,
   mine,
   index,
+  showName,
 }: {
   message: ChatMessage;
   mine: boolean;
   index: number;
+  showName: boolean;
 }) {
+  const hue = hueOf(message.device);
   return (
     <Box
       sx={{
@@ -86,18 +110,35 @@ function Bubble({
             : "0 8px 20px -18px rgba(18,22,45,0.6)",
         }}
       >
-        {!mine && (
-          <Typography
+        {!mine && showName && (
+          <Box
             sx={{
-              fontSize: 10,
-              fontWeight: 700,
-              color: "primary.main",
-              lineHeight: 1.3,
-              marginBottom: "1px",
+              display: "flex",
+              alignItems: "center",
+              gap: "4px",
+              marginBottom: "2px",
             }}
           >
-            {message.name}
-          </Typography>
+            <Box
+              sx={{
+                width: 6,
+                height: 6,
+                flexShrink: 0,
+                borderRadius: "50%",
+                backgroundColor: `hsl(${hue} 78% 56%)`,
+              }}
+            />
+            <Typography
+              sx={{
+                fontSize: 10,
+                fontWeight: 700,
+                lineHeight: 1.3,
+                color: `hsl(${hue} 58% 42%)`,
+              }}
+            >
+              {labelOf(message)}
+            </Typography>
+          </Box>
         )}
         <Typography
           sx={{
@@ -133,6 +174,9 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [seenAt, setSeenAt] = useState(() => readSeen());
+  const [alias, setAlias] = useState(() => myAlias());
+  const [aliasOpen, setAliasOpen] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const device = useMemo(() => myDeviceId(), []);
@@ -199,7 +243,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const handleSend = useCallback(async () => {
     const text = draft.trim();
     if (!text || sending) return;
-    const message = makeMessage(nickname, text);
+    const message = makeMessage(nickname, text, alias);
     setDraft("");
     setPending((prev) => [...prev, message]);
     setSending(true);
@@ -207,7 +251,13 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     setMessages(list);
     setPending((prev) => prev.filter((item) => item.id !== message.id));
     setSending(false);
-  }, [draft, nickname, sending]);
+  }, [alias, draft, nickname, sending]);
+
+  const applyAlias = useCallback(() => {
+    saveAlias(aliasDraft || alias);
+    setAlias(myAlias());
+    setAliasOpen(false);
+  }, [alias, aliasDraft]);
 
   const handleClear = useCallback(async () => {
     await clearChat();
@@ -336,11 +386,35 @@ export default function ChatDock({ nickname }: { nickname: string }) {
                 <Typography sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>
                   设备聊天
                 </Typography>
-                <Typography
-                  sx={{ fontSize: 10.5, color: "text.secondary", lineHeight: 1.3 }}
+                <ButtonBase
+                  onClick={() => {
+                    setAliasDraft(alias);
+                    setAliasOpen(true);
+                  }}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "0 3px 0 0",
+                    borderRadius: "7px",
+                    color: "text.secondary",
+                    "&:hover": { color: "primary.main" },
+                  }}
                 >
-                  同一账号的其他设备都能看到
-                </Typography>
+                  <Box
+                    sx={{
+                      width: 7,
+                      height: 7,
+                      flexShrink: 0,
+                      borderRadius: "50%",
+                      backgroundColor: `hsl(${hueOf(device)} 78% 56%)`,
+                    }}
+                  />
+                  <Typography sx={{ fontSize: 10.5, lineHeight: 1.3 }}>
+                    本机：{alias}
+                  </Typography>
+                  <EditIcon sx={{ fontSize: 12 }} />
+                </ButtonBase>
               </Box>
               <Tooltip title="清空记录">
                 <IconButton
@@ -386,6 +460,10 @@ export default function ChatDock({ nickname }: { nickname: string }) {
                     message={message}
                     mine={message.device === device}
                     index={index}
+                    showName={
+                      message.device !== device &&
+                      (index === 0 || view[index - 1].device !== message.device)
+                    }
                   />
                 ))
               )}
@@ -467,6 +545,76 @@ export default function ChatDock({ nickname }: { nickname: string }) {
               </ButtonBase>
             </Box>
           </Box>
+
+          <Dialog
+            open={aliasOpen}
+            onClose={() => setAliasOpen(false)}
+            PaperProps={{
+              sx: {
+                borderRadius: "18px",
+                backgroundColor: (theme) =>
+                  theme.palette.mode === "dark"
+                    ? "rgba(24,27,45,0.98)"
+                    : "rgba(255,255,255,0.98)",
+              },
+            }}
+          >
+            <Box sx={{ width: { xs: 250, sm: 290 }, padding: "16px 16px 12px" }}>
+              <Typography
+                sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}
+              >
+                这台设备叫什么
+              </Typography>
+              <Typography
+                sx={{
+                  fontSize: 11,
+                  color: "text.secondary",
+                  lineHeight: 1.5,
+                  marginTop: "2px",
+                  marginBottom: "10px",
+                }}
+              >
+                只用来在聊天里区分设备，不影响账号昵称。
+              </Typography>
+              <TextField
+                autoFocus
+                fullWidth
+                size="small"
+                value={aliasDraft}
+                onChange={(event) => setAliasDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") applyAlias();
+                }}
+                inputProps={{ maxLength: 16 }}
+                placeholder="比如 手机 3F2A"
+                sx={{ "& input": { fontSize: 13 } }}
+              />
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: 1,
+                  marginTop: "12px",
+                }}
+              >
+                <Button
+                  size="small"
+                  onClick={() => setAliasOpen(false)}
+                  sx={{ borderRadius: 999, fontSize: 12 }}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="small"
+                  variant="contained"
+                  onClick={applyAlias}
+                  sx={{ borderRadius: 999, fontSize: 12 }}
+                >
+                  保存
+                </Button>
+              </Box>
+            </Box>
+          </Dialog>
         </>
       )}
     </>
