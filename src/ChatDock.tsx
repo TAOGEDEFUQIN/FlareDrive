@@ -33,16 +33,16 @@ import {
   sendChat,
   writeSeen,
 } from "./app/chat";
-import { useDragSpot, wasDragged } from "./app/float";
 
 const ANIM = {
+  /* 右上角的下拉：从图标底下抽出来 */
   "@keyframes fdChatIn": {
-    "0%": { opacity: 0, transform: "translateY(18px) scale(.96)" },
+    "0%": { opacity: 0, transform: "translateY(-16px) scale(.97)" },
     "100%": { opacity: 1, transform: "none" },
   },
   "@keyframes fdChatOut": {
     "0%": { opacity: 1, transform: "none" },
-    "100%": { opacity: 0, transform: "translateY(14px) scale(.97)" },
+    "100%": { opacity: 0, transform: "translateY(-12px) scale(.98)" },
   },
   "@keyframes fdChatRow": {
     "0%": { opacity: 0, transform: "translateY(8px)" },
@@ -186,15 +186,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  /* 聊天按钮可以拖到任意位置；面板跟着它走，电脑端还能拖右下角改大小 */
-  const drag = useDragSpot("chat", (size) => {
-    const mobile = window.innerWidth < 600;
-    return {
-      x: window.innerWidth - (mobile ? 10 : 18) - size.w,
-      y: mobile ? 8 : 12,
-    };
-  });
-
+  /* 右上角图标固定，面板从它底下往下展开；电脑端可拖左下角改大小 */
   const [panelSize, setPanelSize] = useState(() => {
     try {
       const raw = localStorage.getItem("flaredrive.chat.size");
@@ -205,16 +197,13 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     } catch {
       /* ignore */
     }
-    return { w: 330, h: 460 };
+    return { w: 340, h: 470 };
   });
   const resizing = useRef<{ sx: number; sy: number; w: number; h: number } | null>(
     null
   );
 
   const device = useMemo(() => myDeviceId(), []);
-
-  /** 面板贴在气泡旁边：上面放得下就朝上，不然朝下 */
-  const placeAbove = useRef(true);
 
   const onResizeDown = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -232,19 +221,19 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     }
   };
 
+  /* 面板贴着右上角，往左拖才是「变宽」 */
   const onResizeMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = resizing.current;
     if (!start) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const dy = event.clientY - start.sy;
     const w = Math.min(
-      Math.max(start.w + (event.clientX - start.sx), 280),
-      Math.max(300, vw - 40)
+      Math.max(start.w - (event.clientX - start.sx), 280),
+      Math.max(300, vw - 32)
     );
     const h = Math.min(
-      Math.max(start.h + (placeAbove.current ? -dy : dy), 240),
-      Math.max(280, vh - 60)
+      Math.max(start.h + (event.clientY - start.sy), 240),
+      Math.max(280, vh - 96)
     );
     setPanelSize({ w, h });
   };
@@ -375,48 +364,28 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
   const mobile = vw < 600;
-  const bubbleW = mobile ? 36 : 42;
-  const bubbleH = mobile ? 36 : 42;
-  const bubbleX = drag.spot?.x ?? vw - (mobile ? 10 : 18) - bubbleW;
-  const bubbleY = drag.spot?.y ?? (mobile ? 8 : 12);
+  const edge = mobile ? 10 : 18;
+  const triggerTop = mobile ? 8 : 12;
+  const triggerH = mobile ? 36 : 42;
   const panelW = mobile ? vw - 20 : Math.min(panelSize.w, vw - 40);
-  const spaceAbove = bubbleY - 14;
-  const spaceBelow = vh - (bubbleY + bubbleH) - 14;
-  const above = spaceAbove >= 300 || spaceAbove >= spaceBelow;
-  placeAbove.current = above;
-  const panelLeft = mobile
-    ? 10
-    : Math.min(
-        Math.max(bubbleX + bubbleW - panelW, 8),
-        Math.max(8, vw - panelW - 8)
-      );
-  const panelMaxH = Math.max(
-    220,
-    Math.min(panelSize.h, above ? spaceAbove : spaceBelow)
-  );
+  const panelTop = triggerTop + triggerH + 10;
+  const panelMaxH = Math.max(220, Math.min(panelSize.h, vh - panelTop - 18));
 
   return (
     <>
       <Box
-        ref={drag.ref}
-        {...drag.bind}
         sx={{
           position: "fixed",
-          left: drag.spot ? `${drag.spot.x}px` : undefined,
-          top: drag.spot ? `${drag.spot.y}px` : { xs: 8, sm: 12 },
-          right: drag.spot ? undefined : { xs: 10, sm: 18 },
+          top: { xs: 8, sm: 12 },
+          right: { xs: 10, sm: 18 },
           zIndex: 1245,
-          opacity: drag.spot ? 1 : 0,
-          touchAction: "none",
         }}
       >
       <Tooltip title="设备聊天">
         <ButtonBase
-          onClick={() => {
-            if (wasDragged(drag.moved)) return;
-            setOpen(true);
-          }}
+          onClick={() => setOpen(true)}
           aria-label="设备聊天"
+          aria-haspopup="dialog"
           sx={{
             flexShrink: 0,
             width: { xs: 36, sm: 42 },
@@ -484,10 +453,8 @@ export default function ChatDock({ nickname }: { nickname: string }) {
           <Box
             sx={{
               position: "fixed",
-              left: panelLeft,
-              ...(above
-                ? { bottom: vh - bubbleY + 10 }
-                : { top: bubbleY + bubbleH + 10 }),
+              top: panelTop,
+              right: edge,
               width: panelW,
               zIndex: 1250,
               display: "flex",
@@ -495,6 +462,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
               maxHeight: panelMaxH,
               borderRadius: "18px",
               overflow: "hidden",
+              transformOrigin: "top right",
               backgroundColor: (theme) =>
                 theme.palette.mode === "dark"
                   ? "rgba(22,25,42,0.96)"
@@ -723,7 +691,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
               </ButtonBase>
             </Box>
 
-            {/* 电脑端右下角的缩放把手 */}
+            {/* 电脑端左下角的缩放把手：往左拉变宽，往下拉变高 */}
             {!mobile && (
               <Box
                 onPointerDown={onResizeDown}
@@ -732,7 +700,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
                 onPointerCancel={onResizeUp}
                 sx={{
                   position: "absolute",
-                  right: 0,
+                  left: 0,
                   bottom: 0,
                   width: 18,
                   height: 18,
@@ -745,9 +713,9 @@ export default function ChatDock({ nickname }: { nickname: string }) {
                     content: '""',
                     width: 8,
                     height: 8,
-                    borderRight: "2px solid currentColor",
+                    borderLeft: "2px solid currentColor",
                     borderBottom: "2px solid currentColor",
-                    borderRadius: "0 0 3px 0",
+                    borderRadius: "0 0 0 3px",
                   },
                   "&:hover": { opacity: 1 },
                 }}

@@ -1,5 +1,5 @@
 import { ThemeProvider } from "@mui/material/styles";
-import { CssBaseline, GlobalStyles, Snackbar, Stack, Box } from "@mui/material";
+import { CssBaseline, GlobalStyles, Snackbar, Stack } from "@mui/material";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { SortKey, ViewMode } from "./Header";
@@ -8,7 +8,7 @@ import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
 import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
-import GreetingBar from "./GreetingBar";
+import GreetingRail from "./GreetingRail";
 import AccountHub from "./AccountHub";
 import ChatDock from "./ChatDock";
 import MusicDock from "./MusicDock";
@@ -91,28 +91,18 @@ function Workspace({
         width: "100%",
         maxWidth: 1280,
         margin: "0 auto",
-        padding: "0 18px 18px",
+        padding: { xs: "0 18px 18px", xl: "12px 18px 18px" },
         boxSizing: "border-box",
       }}
     >
-      {/* 第一行：只有问候框，它就是唯一的菜单入口（存储 + 账号相关） */}
-      <Box
-        data-fd="topbar"
-        sx={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "flex-start",
-          gap: 1,
-        }}
-      >
-        <GreetingBar
-          nickname={nickname}
-          weather={weather}
-          bucket={bucket}
-          onOpenHub={() => setHubOpen(true)}
-        />
-        <ChatDock nickname={nickname} />
-      </Box>
+      {/* 顶部不再占一整行：宽屏时问候收进左侧空白栏，聊天挂在右上角下拉 */}
+      <GreetingRail
+        nickname={nickname}
+        weather={weather}
+        bucket={bucket}
+        onOpenHub={() => setHubOpen(true)}
+      />
+      <ChatDock nickname={nickname} />
       <MusicDock />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main

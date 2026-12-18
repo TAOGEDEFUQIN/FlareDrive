@@ -102,13 +102,17 @@ export default function GreetingBar({
   weather,
   bucket,
   onOpenHub,
+  variant = "inline",
 }: {
   nickname: string;
   weather: WeatherInfo | null;
   bucket: DayBucket;
   /** 点问候框打开「存储 + 回收站 + 账号」面板 */
   onOpenHub: () => void;
+  /** inline：跟在页面流里；rail：出现在左侧空白栏的固定卡片 */
+  variant?: "inline" | "rail";
 }) {
+  const rail = variant === "rail";
   const lines = useMemo(() => {
     const now = new Date();
     const sun = sunOf(weather);
@@ -160,11 +164,12 @@ export default function GreetingBar({
         justifyContent: "flex-start",
         textAlign: "left",
         gap: { xs: 0.85, sm: 1.4 },
-        margin: { xs: "8px 10px 0", sm: "12px 18px 0" },
+        margin: rail ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
         padding: { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: { xs: "14px", sm: "16px" },
-        width: "fit-content",
-        maxWidth: "calc(100% - 54px)",
+        width: rail ? 296 : "fit-content",
+        maxWidth: rail ? 296 : "calc(100% - 54px)",
+        boxSizing: "border-box",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(22,25,42,0.66)"
@@ -213,7 +218,7 @@ export default function GreetingBar({
         >
           <Typography
             sx={{
-              fontSize: { xs: 13, sm: 16.5 },
+              fontSize: rail ? 15 : { xs: 13, sm: 16.5 },
               fontWeight: 700,
               lineHeight: 1.2,
               whiteSpace: "nowrap",
@@ -233,7 +238,7 @@ export default function GreetingBar({
                 gap: "3px",
                 padding: { xs: "0 6px", sm: "1px 8px" },
                 borderRadius: "999px",
-                fontSize: { xs: 9, sm: 11 },
+                fontSize: rail ? 10.5 : { xs: 9, sm: 11 },
                 fontWeight: 600,
                 letterSpacing: "0.2px",
                 whiteSpace: "nowrap",
@@ -258,7 +263,7 @@ export default function GreetingBar({
         <Typography
           sx={{
             marginTop: "1px",
-            fontSize: { xs: 9.8, sm: 11.8 },
+            fontSize: rail ? 11 : { xs: 9.8, sm: 11.8 },
             color: "text.secondary",
             lineHeight: 1.35,
             display: "-webkit-box",
