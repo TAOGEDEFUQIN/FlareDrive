@@ -21,6 +21,32 @@ import { humanReadableSize } from "./app/utils";
 /** R2 免费额度：10 GB 存储 */
 const QUOTA = 10 * 1024 * 1024 * 1024;
 
+/** 统计要扫全桶，比较慢：结果缓 5 分钟，切回来先用旧数据顶上 */
+const STATS_TTL = 5 * 60 * 1000;
+let statsMemo: { at: number; data: Stats } | null = null;
+
+export function cachedStats(): Stats | null {
+  return statsMemo?.data ?? null;
+}
+
+async function fetchStats(): Promise<Stats> {
+  const res = await fetch("/api/stats", { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as Stats;
+  statsMemo = { at: Date.now(), data };
+  return data;
+}
+
+/** 空闲时先把统计跑一遍，进「存储」分区就不用干等 */
+export async function primeStats() {
+  if (statsMemo && Date.now() - statsMemo.at < STATS_TTL) return;
+  try {
+    await fetchStats();
+  } catch {
+    /* 预热失败无所谓，进分区还会再试 */
+  }
+}
+
 interface Stats {
   bytes: number;
   objects: number;
@@ -92,25 +118,31 @@ function Tile({
 }
 
 function StorageView() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<Stats | null>(() => cachedStats());
+  const [loading, setLoading] = useState(() => !cachedStats());
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((silent = false) => {
+    const cached = cachedStats();
+    if (cached) {
+      // 有旧数据就直接显示，加载状态只在没有数据时出现
+      setStats(cached);
+      if (!silent) setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
-    fetch("/api/stats", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as Stats;
-      })
+    fetchStats()
       .then((data) => setStats(data))
       .catch((err) => setError(err instanceof Error ? err.message : "统计失败"))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    load();
+    // 数据还新鲜就静默刷新，避免每次进分区都重扫一遍桶
+    const fresh =
+      statsMemo !== null && Date.now() - statsMemo.at < STATS_TTL;
+    load(fresh);
   }, [load]);
 
   const used = stats?.bytes ?? 0;
@@ -138,7 +170,10 @@ function StorageView() {
           size="small"
           variant="text"
           startIcon={<RefreshIcon />}
-          onClick={load}
+          onClick={() => {
+            setLoading(true);
+            load(true);
+          }}
           disabled={loading}
           sx={{ fontSize: 12.5, borderRadius: 999 }}
         >

@@ -40,10 +40,12 @@ import { NameDialog, ConfirmDialog, MoveFolderDialog, FolderOption } from "./Dia
 import SectionNav, { Section } from "./SectionNav";
 import LibraryView from "./LibraryView";
 import TrashView from "./TrashView";
-import StorageView from "./StorageView";
+import StorageView, { primeStats } from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
 import FileDetailDialog from "./FileDetailDialog";
-import PhotosView, { isImageFile } from "./PhotosView";
+import PhotosView from "./PhotosView";
+import { invalidatePhotos, photosSnapshot, scanPhotos } from "./app/photos";
+import { whenIdle } from "./app/cache";
 import {
   readDroppedTree,
   uploadDroppedTree,
@@ -73,6 +75,7 @@ import {
   purgeEntry,
   restoreEntry,
   sweepExpired,
+  trashSnapshot,
 } from "./app/trash";
 import {
   useDownloadEnqueue,
@@ -224,6 +227,23 @@ function PathBreadcrumb({
   );
 }
 
+/**
+ * 分区容器：第一次进入时挂载，之后就一直留在页面上，只切 display。
+ * 这样来回点 Tab 不用重新挂载、重新请求、重新播放入场动画，切起来是瞬间的。
+ */
+function Pane({
+  active,
+  mounted,
+  children,
+}: {
+  active: boolean;
+  mounted: boolean;
+  children: React.ReactNode;
+}) {
+  if (!mounted) return null;
+  return <Box sx={{ display: active ? "block" : "none" }}>{children}</Box>;
+}
+
 function Main({
   search,
   view,
@@ -297,6 +317,14 @@ function Main({
   const [photosLoading, setPhotosLoading] = useState(false);
   const [sharesOpen, setSharesOpen] = useState(false);
 
+  // 已经挂载过的分区：切回去直接复用，不再重新加载
+  const [visited, setVisited] = useState<Section[]>(() => [section]);
+  const [photoTick, setPhotoTick] = useState(0);
+  const dirCache = useRef(
+    new Map<string, { at: number; files: FileItem[] }>()
+  );
+  const lastSweep = useRef(0);
+
   const dragDepth = useRef(0);
   const recordedUploads = useRef<Set<string>>(new Set());
   const transferQueue = useTransferQueue();
@@ -317,8 +345,8 @@ function Main({
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef(0);
 
-  /** 切换目录前先让旧列表依次退场，再换内容 */
-  const runWithExit = useCallback((action: () => void) => {
+  /** 切换前先让旧内容依次退场，再换新内容（分区切换给更短的时间，点起来才跟手） */
+  const runWithExit = useCallback((action: () => void, duration = 250) => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -331,7 +359,7 @@ function Main({
     leaveTimer.current = window.setTimeout(() => {
       setLeaving(false);
       action();
-    }, 250);
+    }, duration);
   }, []);
 
   useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
@@ -421,15 +449,28 @@ function Main({
   };
 
   const fetchFiles = useCallback(() => {
-    fetchPath(cwd)
-      .then((next) => setFiles(next))
-      .catch(onError)
+    const cached = dirCache.current.get(cwd);
+    if (cached && Date.now() - cached.at < 5 * 60 * 1000) {
+      // 先拿上次的列表顶上，网络请求在后台校对，进目录不再先白屏转圈
+      setFiles(cached.files);
+      setLoading(false);
+    } else {
+      setFiles([]);
+      setLoading(true);
+    }
+    return fetchPath(cwd)
+      .then((next) => {
+        dirCache.current.set(cwd, { at: Date.now(), files: next });
+        setFiles(next);
+        return next;
+      })
+      .catch((error) => {
+        onError(error as Error);
+        return [] as FileItem[];
+      })
       .finally(() => setLoading(false));
   }, [cwd, onError]);
 
-  useEffect(() => setLoading(true), [cwd]);
-
-  // 每个目录一份自定义顺序
   useEffect(() => {
     setOrder(readOrder(cwd));
   }, [cwd]);
@@ -450,6 +491,38 @@ function Main({
     setSelecting(false);
     setSelected([]);
   }, [cwd, section]);
+
+  // 分区第一次进入时挂载，之后常驻
+  useEffect(() => {
+    setVisited((prev) => (prev.includes(section) ? prev : [...prev, section]));
+  }, [section]);
+
+  // 首屏画完后趁浏览器空闲，把其它分区的数据先拉好，点 Tab 就是秒开
+  useEffect(() => {
+    whenIdle(() => {
+      scanPhotos().catch(() => undefined);
+      listTrash().catch(() => undefined);
+      primeStats();
+    });
+  }, []);
+
+  // 根目录读完后，顺手把一级文件夹的列表也预取回来（下一层也不用等）
+  useEffect(() => {
+    if (cwd || !files.length) return;
+    const folders = files.filter(isDirectory).slice(0, 8);
+    if (!folders.length) return;
+    whenIdle(() => {
+      folders.forEach((folder) => {
+        const key = folder.key.endsWith("/") ? folder.key : `${folder.key}/`;
+        if (dirCache.current.has(key)) return;
+        fetchPath(key)
+          .then((next) => {
+            dirCache.current.set(key, { at: Date.now(), files: next });
+          })
+          .catch(() => undefined);
+      });
+    }, 3000);
+  }, [cwd, files]);
 
   // 分区选择记住，下次打开直接回到上次的页面
   useEffect(() => {
@@ -476,16 +549,20 @@ function Main({
   }, []);
 
   const refreshTrash = useCallback(async (sweep = false) => {
-    setTrashLoading(true);
+    // 有缓存就先画出来，界面不会先空一下
+    const cached = trashSnapshot();
+    if (cached) setTrash(cached);
+    setTrashLoading(!cached);
     try {
-      if (sweep) {
+      if (sweep && Date.now() - lastSweep.current > 5 * 60 * 1000) {
+        lastSweep.current = Date.now();
         try {
           await sweepExpired();
         } catch {
           /* 自动清理失败不影响浏览 */
         }
       }
-      setTrash(await listTrash());
+      setTrash(await listTrash(true));
     } catch (error) {
       onError(error as Error);
     } finally {
@@ -524,6 +601,9 @@ function Main({
           uploaded: new Date().toISOString(),
           httpMetadata: { contentType: lastFile.file?.type ?? "" },
         });
+        // 新传的图要能马上出现在相册里
+        invalidatePhotos();
+        setPhotoTick((tick) => tick + 1);
       }
     }
   }, [cwd, fetchFiles, lastUploadKey, transferQueue]);
@@ -760,46 +840,31 @@ function Main({
     return () => window.removeEventListener("flaredrive:open-shares", open);
   }, []);
 
-  // 相册：进分区时递归收一遍图片，上限 400 张，够排一屏一屏的了
+  // 相册：扫描结果统一缓存在 app/photos 里，后台预热过就直接秒开
+  const photosMounted = visited.includes("photos");
   useEffect(() => {
-    if (section !== "photos") return;
+    if (!photosMounted) return;
     let alive = true;
-    setPhotosLoading(true);
-    (async () => {
-      const acc: FileItem[] = [];
-      const walk = async (dir: string, depth: number): Promise<void> => {
-        if (!alive || acc.length >= 400 || depth > 5) return;
-        let items: FileItem[] = [];
-        try {
-          items = await fetchPath(dir);
-        } catch {
-          return;
-        }
-        for (const item of items) {
-          if (!alive || acc.length >= 400) return;
-          if (!isDirectory(item) && isImageFile(item)) acc.push(item);
-        }
-        for (const item of items) {
-          if (!alive || acc.length >= 400 || depth >= 5) return;
-          if (isDirectory(item)) {
-            const next = item.key.endsWith("/") ? item.key : `${item.key}/`;
-            await walk(next, depth + 1);
-          }
-        }
-      };
-      try {
-        await walk("", 0);
-      } catch {
-        /* 读不到的目录跳过 */
-      }
-      if (!alive) return;
-      setPhotoFiles(acc);
+    const snapshot = photosSnapshot();
+    if (snapshot) {
+      setPhotoFiles(snapshot);
       setPhotosLoading(false);
-    })();
+    } else {
+      setPhotosLoading(true);
+    }
+    scanPhotos(photoTick > 0)
+      .then((next) => {
+        if (!alive) return;
+        setPhotoFiles(next);
+        setPhotosLoading(false);
+      })
+      .catch(() => {
+        if (alive) setPhotosLoading(false);
+      });
     return () => {
       alive = false;
     };
-  }, [section, files]);
+  }, [photosMounted, photoTick]);
 
   // 桌面端键盘：Esc 退出多选、Ctrl/⌘+A 全选、Backspace 回上一级
   useEffect(() => {
@@ -885,6 +950,8 @@ function Main({
     try {
       await moveToTrash(deleteTarget);
       setDeleteTarget(null);
+      invalidatePhotos();
+      setPhotoTick((tick) => tick + 1);
       fetchFiles();
       refreshTrash();
     } catch (error) {
@@ -1077,6 +1144,8 @@ function Main({
         await moveToTrash(file);
       }
       await refreshTrash();
+      invalidatePhotos();
+      setPhotoTick((tick) => tick + 1);
       fetchFiles();
       exitSelecting();
     } catch (error) {
@@ -1168,7 +1237,7 @@ function Main({
           value={section}
           onChange={(next) => {
             if (next === section) return;
-            runWithExit(() => setSection(next));
+            runWithExit(() => setSection(next), 180);
           }}
           badge={{ trash: trash.length, stars: stars.length }}
         />
@@ -1221,7 +1290,7 @@ function Main({
           padding: { xs: "0 4px 170px", sm: "0 4px 24px" },
         }}
       >
-        {section === "files" && (
+        <Pane active={section === "files"} mounted={visited.includes("files")}>
           <>
             {search.trim() && (
               <Box
@@ -1413,9 +1482,9 @@ function Main({
             </>
             )}
           </>
-        )}
+        </Pane>
 
-        {section === "recent" && (
+        <Pane active={section === "recent"} mounted={visited.includes("recent")}>
           <LibraryView
             entries={recent}
             starredKeys={starredKeys}
@@ -1431,18 +1500,18 @@ function Main({
             emptyHint="看过的图片、视频和文档会自动出现在这里，方便接着看。"
             groupByDay
           />
-        )}
+        </Pane>
 
-        {section === "photos" && (
+        <Pane active={section === "photos"} mounted={visited.includes("photos")}>
           <PhotosView
             files={photoFiles}
             loading={photosLoading}
             onOpen={openLibraryItem}
             onUpload={() => setShowUploadDrawer(true)}
           />
-        )}
+        </Pane>
 
-        {section === "stars" && (
+        <Pane active={section === "stars"} mounted={visited.includes("stars")}>
           <LibraryView
             entries={stars}
             starredKeys={starredKeys}
@@ -1453,9 +1522,9 @@ function Main({
             emptyTitle="还没有收藏"
             emptyHint="在文件卡片上点一下星星，常用的文件就能固定在这里。"
           />
-        )}
+        </Pane>
 
-        {section === "trash" && (
+        <Pane active={section === "trash"} mounted={visited.includes("trash")}>
           <TrashView
             entries={trash}
             loading={trashLoading}
@@ -1464,9 +1533,11 @@ function Main({
             onPurge={handlePurge}
             onEmpty={handleEmptyTrash}
           />
-        )}
+        </Pane>
 
-        {section === "storage" && <StorageView />}
+        <Pane active={section === "storage"} mounted={visited.includes("storage")}>
+          <StorageView />
+        </Pane>
       </Box>
 
       {/* 手机上分区导航固定在底部，像个正经的 App */}
@@ -1486,7 +1557,7 @@ function Main({
             value={section}
             onChange={(next) => {
               if (next === section) return;
-              runWithExit(() => setSection(next));
+              runWithExit(() => setSection(next), 180);
             }}
             badge={{ trash: trash.length, stars: stars.length }}
           />

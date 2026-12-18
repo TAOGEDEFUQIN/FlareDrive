@@ -6,15 +6,11 @@ import {
 } from "@mui/icons-material";
 
 import { FileItem } from "./FileGrid";
-import { signedDownloadUrl } from "./app/auth";
 import { extractFilename } from "./app/utils";
+import { isImageFile } from "./app/photos";
+import { cachedThumbUrl, primeThumbs } from "./app/thumbs";
 
-/** 手机拍照常见的那几个后缀都算图片 */
-const IMAGE_RE = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|svg)$/i;
-
-export function isImageFile(file: FileItem) {
-  return IMAGE_RE.test(extractFilename(file.key));
-}
+export { isImageFile };
 
 function monthLabel(timestamp: number) {
   const date = new Date(timestamp);
@@ -64,28 +60,19 @@ export default function PhotosView({
     [files]
   );
 
-  // 一次把缩略图地址签好，省得每张图各签一遍
+  // 先用内存里已经签好的地址铺满，再并发把剩下的补上（一边补一边显示）
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      const next: Record<string, string> = {};
-      for (const item of photos) {
-        // 太大的原图先不硬拉，免得在手机上把流量和内存都吃光
-        if (item.file.size > 12 * 1024 * 1024) continue;
-        try {
-          next[item.file.key] = await signedDownloadUrl(item.file.key, {
-            ttlSeconds: 12 * 3600,
-          });
-        } catch {
-          /* 单张签不出来就留空，让占位图顶上 */
-        }
-        if (!alive) return;
-      }
-      if (alive) setThumbs((prev) => ({ ...prev, ...next }));
-    })();
-    return () => {
-      alive = false;
-    };
+    const list = photos.map((item) => item.file);
+    const known: Record<string, string> = {};
+    for (const file of list) {
+      const url = cachedThumbUrl(file.key);
+      if (url) known[file.key] = url;
+    }
+    if (Object.keys(known).length) setThumbs((prev) => ({ ...known, ...prev }));
+    const stop = primeThumbs(list, (ready) =>
+      setThumbs((prev) => ({ ...ready, ...prev }))
+    );
+    return stop;
   }, [photos]);
 
   const groups = useMemo(() => {

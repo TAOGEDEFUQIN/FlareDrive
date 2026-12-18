@@ -51,6 +51,7 @@ async function writeIndex(entries: TrashEntry[]) {
     body: JSON.stringify(entries, null, 2),
   });
   if (!res.ok) throw new Error(`回收站记录写入失败：HTTP ${res.status}`);
+  listMemo = null;
   notify();
 }
 
@@ -92,9 +93,21 @@ async function trashObjectOf(entry: TrashEntry) {
   return `${TRASH_PREFIX}${entry.id}${entry.isDir ? "/" : ""}`;
 }
 
-export async function listTrash() {
-  const entries = await readIndex();
-  return entries.sort((a, b) => b.at - a.at);
+/** 列表缓 30 秒：切回回收站先用内存里的，避免每次都转圈 */
+const LIST_TTL = 30 * 1000;
+let listMemo: { at: number; entries: TrashEntry[] } | null = null;
+
+export function trashSnapshot(): TrashEntry[] | null {
+  return listMemo?.entries ?? null;
+}
+
+export async function listTrash(force = false) {
+  if (!force && listMemo && Date.now() - listMemo.at < LIST_TTL) {
+    return listMemo.entries;
+  }
+  const entries = (await readIndex()).sort((a, b) => b.at - a.at);
+  listMemo = { at: Date.now(), entries };
+  return entries;
 }
 
 async function deleteTrashObject(entry: TrashEntry) {
