@@ -8,7 +8,7 @@ import {
 import { FileItem } from "./FileGrid";
 import { extractFilename } from "./app/utils";
 import { isImageFile } from "./app/photos";
-import { cachedThumbUrl, primeThumbs } from "./app/thumbs";
+import { cachedThumbUrl, primeThumbs, thumbFromElement } from "./app/thumbs";
 
 export { isImageFile };
 
@@ -69,10 +69,9 @@ export default function PhotosView({
       if (url) known[file.key] = url;
     }
     if (Object.keys(known).length) setThumbs((prev) => ({ ...known, ...prev }));
-    const stop = primeThumbs(list, (ready) =>
+    return primeThumbs(list, (ready) =>
       setThumbs((prev) => ({ ...ready, ...prev }))
     );
-    return stop;
   }, [photos]);
 
   const groups = useMemo(() => {
@@ -259,6 +258,13 @@ export default function PhotosView({
                         alt={extractFilename(file.key)}
                         loading="lazy"
                         decoding="async"
+                        onLoad={(event) => {
+                          // 显示出来的大图顺手缩一张存起来，下次进相册就快了
+                          const node = event.currentTarget as HTMLImageElement;
+                          thumbFromElement(file, node, (key, url) =>
+                            setThumbs((prev) => ({ ...prev, [key]: url }))
+                          );
+                        }}
                         sx={{
                           display: "block",
                           width: "100%",

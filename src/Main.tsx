@@ -492,9 +492,11 @@ function Main({
     setSelected([]);
   }, [cwd, section]);
 
-  // 分区第一次进入时挂载，之后常驻
+  // 分区第一次进入时挂载，之后常驻；切换时顺便把滚动位置归零
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setVisited((prev) => (prev.includes(section) ? prev : [...prev, section]));
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [section]);
 
   // 首屏画完后趁浏览器空闲，把其它分区的数据先拉好，点 Tab 就是秒开
@@ -1237,7 +1239,12 @@ function Main({
           value={section}
           onChange={(next) => {
             if (next === section) return;
-            runWithExit(() => setSection(next), 180);
+            runWithExit(() => {
+              setVisited((prev) =>
+                prev.includes(next) ? prev : [...prev, next]
+              );
+              setSection(next);
+            }, 180);
           }}
           badge={{ trash: trash.length, stars: stars.length }}
         />
@@ -1282,6 +1289,7 @@ function Main({
       )}
 
       <Box
+        ref={scrollRef}
         data-fd="grid"
         className={leaving ? "fd-leave" : undefined}
         sx={{
@@ -1557,7 +1565,12 @@ function Main({
             value={section}
             onChange={(next) => {
               if (next === section) return;
-              runWithExit(() => setSection(next), 180);
+              runWithExit(() => {
+                setVisited((prev) =>
+                  prev.includes(next) ? prev : [...prev, next]
+                );
+                setSection(next);
+              }, 180);
             }}
             badge={{ trash: trash.length, stars: stars.length }}
           />
