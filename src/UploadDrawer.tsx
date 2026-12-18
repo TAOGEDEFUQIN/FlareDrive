@@ -4,10 +4,12 @@ import { Box, Button, Card, Drawer, Fab, Grid, Typography } from "@mui/material"
 import {
   Camera as CameraIcon,
   CreateNewFolder as CreateNewFolderIcon,
+  DriveFolderUploadOutlined as FolderUploadIcon,
   Image as ImageIcon,
   Upload as UploadIcon,
 } from "@mui/icons-material";
 import { useUploadEnqueue } from "./app/transferQueue";
+import { readPickedFolder, uploadDroppedTree } from "./app/folderUpload";
 
 function IconCaptionButton({
   icon,
@@ -75,7 +77,7 @@ export const UploadFab = forwardRef<HTMLButtonElement, { onClick: () => void }>(
         sx={{
           position: "fixed",
           right: 24,
-          bottom: 24,
+          bottom: { xs: "calc(82px + env(safe-area-inset-bottom))", sm: 24 },
           width: 62,
           height: 62,
           color: "#fff",
@@ -112,6 +114,22 @@ function UploadDrawer({
   onCreateFolder: () => void;
 }) {
   const uploadEnqueue = useUploadEnqueue();
+
+  const handleFolderUpload = useCallback(() => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.setAttribute("webkitdirectory", "");
+    input.setAttribute("directory", "");
+    input.onchange = async () => {
+      if (!input.files || !input.files.length) return;
+      const tree = readPickedFolder(Array.from(input.files));
+      setOpen(false);
+      await uploadDroppedTree(tree, cwd, uploadEnqueue);
+      onUpload();
+    };
+    input.click();
+  }, [cwd, onUpload, setOpen, uploadEnqueue]);
 
   const handleUpload = useCallback(
     (action: string) => () => {
@@ -210,6 +228,14 @@ function UploadDrawer({
               caption="上传文件"
               hint="任意格式"
               onClick={uploadFile}
+            />
+          </Grid>
+          <Grid item xs={6} sm={3}>
+            <IconCaptionButton
+              icon={<FolderUploadIcon fontSize="large" />}
+              caption="上传文件夹"
+              hint="保留里面的层级"
+              onClick={handleFolderUpload}
             />
           </Grid>
           <Grid item xs={6} sm={3}>

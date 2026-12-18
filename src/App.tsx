@@ -118,6 +118,9 @@ function Workspace({
         nickname={nickname}
         onRenameNickname={onRenameNickname}
         onCleanup={() => setShowCleanup(true)}
+        onOpenShares={() =>
+          window.dispatchEvent(new Event("flaredrive:open-shares"))
+        }
       />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
@@ -362,6 +365,11 @@ function App() {
             "@keyframes fdBarGrow": {
               "0%": { transform: "scaleX(0)" },
               "100%": { transform: "scaleX(1)" },
+            },
+            /* 相册缩略图从下方淡入，带一点点放大 */
+            "@keyframes fdPhotoIn": {
+              "0%": { opacity: 0, transform: "translateY(14px) scale(.96)" },
+              "100%": { opacity: 1, transform: "none" },
             },
             ".fd-greet": {
               position: "relative",

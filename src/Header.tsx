@@ -26,6 +26,7 @@ import {
   MoreHoriz as MoreHorizIcon,
   Person as PersonIcon,
   Search as SearchIcon,
+  ShareOutlined as ShareOutlinedIcon,
   Sort as SortIcon,
   SwapVert as SwapVertIcon,
   ViewList as ViewListIcon,
@@ -69,6 +70,7 @@ function Header({
   nickname,
   onRenameNickname,
   onCleanup,
+  onOpenShares,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -87,6 +89,7 @@ function Header({
   nickname: string;
   onRenameNickname: () => void;
   onCleanup: () => void;
+  onOpenShares: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -219,13 +222,18 @@ function Header({
         <IconButton
           onClick={(e) => setSortAnchor(e.currentTarget)}
           aria-label="排序"
+          sx={{ display: { xs: "none", sm: "inline-flex" } }}
         >
           <SortIcon />
         </IconButton>
       </Tooltip>
 
       <Tooltip title={mode === "dark" ? "切换到浅色" : "切换到深色"}>
-        <IconButton onClick={onToggleMode} aria-label="切换主题">
+        <IconButton
+          onClick={onToggleMode}
+          aria-label="切换主题"
+          sx={{ display: { xs: "none", sm: "inline-flex" } }}
+        >
           {mode === "dark" ? <LightModeIcon /> : <DarkModeIcon />}
         </IconButton>
       </Tooltip>
@@ -320,7 +328,55 @@ function Header({
         anchorEl={moreAnchor}
         open={Boolean(moreAnchor)}
         onClose={() => setMoreAnchor(null)}
+        MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
       >
+        <Box
+          sx={{
+            display: { xs: "block", sm: "none" },
+            padding: "6px 16px 2px",
+            fontSize: 11.5,
+            fontWeight: 700,
+            color: "text.secondary",
+          }}
+        >
+          排序方式
+        </Box>
+        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+          <MenuItem
+            key={key}
+            selected={key === sort}
+            sx={{ display: { xs: "flex", sm: "none" } }}
+            onClick={() => {
+              onSortChange(key);
+              setMoreAnchor(null);
+            }}
+          >
+            <ListItemIcon sx={{ minWidth: "26px !important" }}>
+              {key === sort ? (
+                <CheckIcon fontSize="small" />
+              ) : (
+                <SwapVertIcon fontSize="small" />
+              )}
+            </ListItemIcon>
+            {SORT_LABELS[key]}
+          </MenuItem>
+        ))}
+        <MenuItem
+          sx={{ display: { xs: "flex", sm: "none" } }}
+          onClick={() => {
+            setMoreAnchor(null);
+            onToggleMode();
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: "26px !important" }}>
+            {mode === "dark" ? (
+              <LightModeIcon fontSize="small" />
+            ) : (
+              <DarkModeIcon fontSize="small" />
+            )}
+          </ListItemIcon>
+          {mode === "dark" ? "切换到浅色" : "切换到深色"}
+        </MenuItem>
         <MenuItem
           onClick={() => {
             setMoreAnchor(null);
@@ -331,6 +387,17 @@ function Header({
             <PersonIcon fontSize="small" />
           </ListItemIcon>
           修改昵称
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            onOpenShares();
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: "26px !important" }}>
+            <ShareOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          我分享的链接
         </MenuItem>
         <MenuItem
           onClick={() => {

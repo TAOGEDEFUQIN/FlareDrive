@@ -43,6 +43,13 @@ import TrashView from "./TrashView";
 import StorageView from "./StorageView";
 import FileGridSkeleton from "./FileGridSkeleton";
 import FileDetailDialog from "./FileDetailDialog";
+import PhotosView, { isImageFile } from "./PhotosView";
+import {
+  readDroppedTree,
+  uploadDroppedTree,
+} from "./app/folderUpload";
+import { pushShare } from "./app/shares";
+import SharesDialog from "./SharesDialog";
 import { downloadFile, openFile, signedShareUrl } from "./app/auth";
 import { copyPaste, fetchPath, SaveFileHandle } from "./app/transfer";
 import { rankMap, readOrder, writeOrder } from "./app/order";
@@ -284,6 +291,11 @@ function Main({
   const [scopeAll, setScopeAll] = useState(false);
   const [allResults, setAllResults] = useState<LibraryEntry[]>([]);
   const [allLoading, setAllLoading] = useState(false);
+
+  // 相册：把全盘的图片递归收一遍
+  const [photoFiles, setPhotoFiles] = useState<FileItem[]>([]);
+  const [photosLoading, setPhotosLoading] = useState(false);
+  const [sharesOpen, setSharesOpen] = useState(false);
 
   const dragDepth = useRef(0);
   const recordedUploads = useRef<Set<string>>(new Set());
@@ -741,6 +753,54 @@ function Main({
     if (!search.trim()) setScopeAll(false);
   }, [search]);
 
+  // 顶部「更多 → 我分享的链接」
+  useEffect(() => {
+    const open = () => setSharesOpen(true);
+    window.addEventListener("flaredrive:open-shares", open);
+    return () => window.removeEventListener("flaredrive:open-shares", open);
+  }, []);
+
+  // 相册：进分区时递归收一遍图片，上限 400 张，够排一屏一屏的了
+  useEffect(() => {
+    if (section !== "photos") return;
+    let alive = true;
+    setPhotosLoading(true);
+    (async () => {
+      const acc: FileItem[] = [];
+      const walk = async (dir: string, depth: number): Promise<void> => {
+        if (!alive || acc.length >= 400 || depth > 5) return;
+        let items: FileItem[] = [];
+        try {
+          items = await fetchPath(dir);
+        } catch {
+          return;
+        }
+        for (const item of items) {
+          if (!alive || acc.length >= 400) return;
+          if (!isDirectory(item) && isImageFile(item)) acc.push(item);
+        }
+        for (const item of items) {
+          if (!alive || acc.length >= 400 || depth >= 5) return;
+          if (isDirectory(item)) {
+            const next = item.key.endsWith("/") ? item.key : `${item.key}/`;
+            await walk(next, depth + 1);
+          }
+        }
+      };
+      try {
+        await walk("", 0);
+      } catch {
+        /* 读不到的目录跳过 */
+      }
+      if (!alive) return;
+      setPhotoFiles(acc);
+      setPhotosLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [section, files]);
+
   // 桌面端键盘：Esc 退出多选、Ctrl/⌘+A 全选、Backspace 回上一级
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -780,6 +840,13 @@ function Main({
           ttlSeconds: 7 * 24 * 3600,
         });
         const url = new URL(path, window.location.href).toString();
+        pushShare({
+          key: file.key,
+          name: extractFilename(file.key),
+          url,
+          exp: Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+          at: Date.now(),
+        });
         if (navigator.share) {
           await navigator.share({ url }).catch(() => undefined);
         } else {
@@ -1075,27 +1142,37 @@ function Main({
           setDragging(false);
         }
       }}
-      onDrop={(e) => {
+      onDrop={async (e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        uploadEnqueue(
-          ...Array.from(e.dataTransfer.files).map((file) => ({
-            file,
-            basedir: cwd,
-          }))
-        );
+        const items = e.dataTransfer.items;
+        const plain = Array.from(e.dataTransfer.files);
+        if (items && items.length) {
+          try {
+            const tree = await readDroppedTree(items);
+            if (tree && tree.length) {
+              await uploadDroppedTree(tree, cwd, uploadEnqueue);
+              return;
+            }
+          } catch {
+            /* 读不出目录结构就走普通文件上传 */
+          }
+        }
+        uploadEnqueue(...plain.map((file) => ({ file, basedir: cwd })));
       }}
     >
-      <SectionNav
-        value={section}
-        onChange={(next) => {
-          if (next === section) return;
-          runWithExit(() => setSection(next));
-        }}
-        badge={{ trash: trash.length, stars: stars.length }}
-      />
+      <Box sx={{ display: { xs: "none", sm: "block" } }}>
+        <SectionNav
+          value={section}
+          onChange={(next) => {
+            if (next === section) return;
+            runWithExit(() => setSection(next));
+          }}
+          badge={{ trash: trash.length, stars: stars.length }}
+        />
+      </Box>
 
       {section === "files" && (
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
@@ -1138,7 +1215,11 @@ function Main({
       <Box
         data-fd="grid"
         className={leaving ? "fd-leave" : undefined}
-        sx={{ flexGrow: 1, overflowY: "auto", padding: "0 4px 24px" }}
+        sx={{
+          flexGrow: 1,
+          overflowY: "auto",
+          padding: { xs: "0 4px 170px", sm: "0 4px 24px" },
+        }}
       >
         {section === "files" && (
           <>
@@ -1352,6 +1433,15 @@ function Main({
           />
         )}
 
+        {section === "photos" && (
+          <PhotosView
+            files={photoFiles}
+            loading={photosLoading}
+            onOpen={openLibraryItem}
+            onUpload={() => setShowUploadDrawer(true)}
+          />
+        )}
+
         {section === "stars" && (
           <LibraryView
             entries={stars}
@@ -1379,13 +1469,37 @@ function Main({
         {section === "storage" && <StorageView />}
       </Box>
 
+      {/* 手机上分区导航固定在底部，像个正经的 App */}
+      {!selecting && (
+        <Box
+          sx={{
+            display: { xs: "block", sm: "none" },
+            position: "fixed",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 1100,
+          }}
+        >
+          <SectionNav
+            variant="bar"
+            value={section}
+            onChange={(next) => {
+              if (next === section) return;
+              runWithExit(() => setSection(next));
+            }}
+            badge={{ trash: trash.length, stars: stars.length }}
+          />
+        </Box>
+      )}
+
       {section === "files" && !selecting && (
         <Button
           variant="contained"
           startIcon={<NoteAddIcon />}
           sx={{
           position: "fixed",
-          bottom: 92,
+          bottom: { xs: "calc(152px + env(safe-area-inset-bottom))", sm: 92 },
           right: 24,
           zIndex: 999,
           backgroundColor: (theme) =>
@@ -1656,6 +1770,8 @@ function Main({
           </Button>
         </DialogActions>
       </Dialog>
+
+      <SharesDialog open={sharesOpen} onClose={() => setSharesOpen(false)} />
 
       {movingName && (
         <Box

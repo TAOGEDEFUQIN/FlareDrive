@@ -446,13 +446,13 @@ function FileGrid({
                   md: "repeat(auto-fill, minmax(232px, 1fr))",
                 },
                 gap: { xs: "8px", sm: "10px" },
-                paddingBottom: "96px",
+                paddingBottom: { xs: "0px", sm: "96px" },
               }
             : {
                 display: "flex",
                 flexDirection: "column",
                 gap: "6px",
-                paddingBottom: "96px",
+                paddingBottom: { xs: "0px", sm: "96px" },
               }
         }
       >
