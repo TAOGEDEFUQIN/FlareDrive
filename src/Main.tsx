@@ -1487,7 +1487,11 @@ function Main({
         sx={{
           flexGrow: 1,
           overflowY: "auto",
-          padding: { xs: "0 4px 170px", sm: "0 4px 24px" },
+          /* 手机：底下压着分区导航 + 音乐条，留够高度（含刘海屏安全区） */
+          padding: {
+            xs: "0 4px calc(184px + env(safe-area-inset-bottom))",
+            sm: "0 4px 24px",
+          },
         }}
       >
         <Pane active={section === "files"} mounted={visited.includes("files")}>
