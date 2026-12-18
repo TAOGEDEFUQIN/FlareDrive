@@ -33,6 +33,7 @@ import {
   sendChat,
   writeSeen,
 } from "./app/chat";
+import { useDragSpot, wasDragged } from "./app/float";
 
 const ANIM = {
   "@keyframes fdChatIn": {
@@ -185,7 +186,78 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
 
+  /* 聊天按钮可以拖到任意位置；面板跟着它走，电脑端还能拖右下角改大小 */
+  const drag = useDragSpot("chat", (size) => {
+    const mobile = window.innerWidth < 600;
+    return {
+      x: window.innerWidth - (mobile ? 10 : 18) - size.w,
+      y: mobile ? 8 : 12,
+    };
+  });
+
+  const [panelSize, setPanelSize] = useState(() => {
+    try {
+      const raw = localStorage.getItem("flaredrive.chat.size");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { w: number; h: number };
+        if (parsed.w >= 280 && parsed.h >= 240) return parsed;
+      }
+    } catch {
+      /* ignore */
+    }
+    return { w: 330, h: 460 };
+  });
+  const resizing = useRef<{ sx: number; sy: number; w: number; h: number } | null>(
+    null
+  );
+
   const device = useMemo(() => myDeviceId(), []);
+
+  /** 面板贴在气泡旁边：上面放得下就朝上，不然朝下 */
+  const placeAbove = useRef(true);
+
+  const onResizeDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    resizing.current = {
+      sx: event.clientX,
+      sy: event.clientY,
+      w: panelSize.w,
+      h: panelSize.h,
+    };
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onResizeMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = resizing.current;
+    if (!start) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const dy = event.clientY - start.sy;
+    const w = Math.min(
+      Math.max(start.w + (event.clientX - start.sx), 280),
+      Math.max(300, vw - 40)
+    );
+    const h = Math.min(
+      Math.max(start.h + (placeAbove.current ? -dy : dy), 240),
+      Math.max(280, vh - 60)
+    );
+    setPanelSize({ w, h });
+  };
+
+  const onResizeUp = () => {
+    if (!resizing.current) return;
+    resizing.current = null;
+    try {
+      localStorage.setItem("flaredrive.chat.size", JSON.stringify(panelSize));
+    } catch {
+      /* ignore */
+    }
+  };
 
   /* 优先走 WebSocket：服务端一有消息就推过来，没有任何轮询延迟 */
   useEffect(() => {
@@ -300,18 +372,55 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     await clearChat();
   }, []);
 
+  const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const vh = typeof window === "undefined" ? 768 : window.innerHeight;
+  const mobile = vw < 600;
+  const bubbleW = mobile ? 36 : 42;
+  const bubbleH = mobile ? 36 : 42;
+  const bubbleX = drag.spot?.x ?? vw - (mobile ? 10 : 18) - bubbleW;
+  const bubbleY = drag.spot?.y ?? (mobile ? 8 : 12);
+  const panelW = mobile ? vw - 20 : Math.min(panelSize.w, vw - 40);
+  const spaceAbove = bubbleY - 14;
+  const spaceBelow = vh - (bubbleY + bubbleH) - 14;
+  const above = spaceAbove >= 300 || spaceAbove >= spaceBelow;
+  placeAbove.current = above;
+  const panelLeft = mobile
+    ? 10
+    : Math.min(
+        Math.max(bubbleX + bubbleW - panelW, 8),
+        Math.max(8, vw - panelW - 8)
+      );
+  const panelMaxH = Math.max(
+    220,
+    Math.min(panelSize.h, above ? spaceAbove : spaceBelow)
+  );
+
   return (
     <>
+      <Box
+        ref={drag.ref}
+        {...drag.bind}
+        sx={{
+          position: "fixed",
+          left: drag.spot ? `${drag.spot.x}px` : undefined,
+          top: drag.spot ? `${drag.spot.y}px` : { xs: 8, sm: 12 },
+          right: drag.spot ? undefined : { xs: 10, sm: 18 },
+          zIndex: 1245,
+          opacity: drag.spot ? 1 : 0,
+          touchAction: "none",
+        }}
+      >
       <Tooltip title="设备聊天">
         <ButtonBase
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            if (wasDragged(drag.moved)) return;
+            setOpen(true);
+          }}
           aria-label="设备聊天"
           sx={{
             flexShrink: 0,
             width: { xs: 36, sm: 42 },
             height: { xs: 36, sm: 42 },
-            marginLeft: "auto",
-            marginTop: { xs: 0, sm: 3 },
             borderRadius: { xs: "12px", sm: "14px" },
             position: "relative",
             color: "primary.main",
@@ -357,6 +466,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
           )}
         </ButtonBase>
       </Tooltip>
+      </Box>
 
       {open && (
         <>
@@ -374,17 +484,15 @@ export default function ChatDock({ nickname }: { nickname: string }) {
           <Box
             sx={{
               position: "fixed",
-              right: { xs: 10, sm: 18 },
-              left: { xs: 10, sm: "auto" },
-              width: { xs: "auto", sm: 330 },
-              bottom: {
-                xs: "calc(78px + env(safe-area-inset-bottom))",
-                sm: 20,
-              },
+              left: panelLeft,
+              ...(above
+                ? { bottom: vh - bubbleY + 10 }
+                : { top: bubbleY + bubbleH + 10 }),
+              width: panelW,
               zIndex: 1250,
               display: "flex",
               flexDirection: "column",
-              maxHeight: { xs: "68vh", sm: "min(560px, 72vh)" },
+              maxHeight: panelMaxH,
               borderRadius: "18px",
               overflow: "hidden",
               backgroundColor: (theme) =>
@@ -614,6 +722,37 @@ export default function ChatDock({ nickname }: { nickname: string }) {
                 <SendIcon sx={{ fontSize: 17 }} />
               </ButtonBase>
             </Box>
+
+            {/* 电脑端右下角的缩放把手 */}
+            {!mobile && (
+              <Box
+                onPointerDown={onResizeDown}
+                onPointerMove={onResizeMove}
+                onPointerUp={onResizeUp}
+                onPointerCancel={onResizeUp}
+                sx={{
+                  position: "absolute",
+                  right: 0,
+                  bottom: 0,
+                  width: 18,
+                  height: 18,
+                  display: "grid",
+                  placeItems: "center",
+                  touchAction: "none",
+                  color: "text.secondary",
+                  opacity: 0.55,
+                  "&::before": {
+                    content: '""',
+                    width: 8,
+                    height: 8,
+                    borderRight: "2px solid currentColor",
+                    borderBottom: "2px solid currentColor",
+                    borderRadius: "0 0 3px 0",
+                  },
+                  "&:hover": { opacity: 1 },
+                }}
+              />
+            )}
           </Box>
 
           <Dialog

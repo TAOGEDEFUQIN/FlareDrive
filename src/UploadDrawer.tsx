@@ -12,6 +12,7 @@ import {
   Upload as UploadIcon,
 } from "@mui/icons-material";
 import { useTransferQueue, useUploadEnqueue } from "./app/transferQueue";
+import { useDragSpot, useSpot, wasDragged } from "./app/float";
 import { readPickedFolder, uploadDroppedTree } from "./app/folderUpload";
 import { summarize } from "./TransferStrip";
 
@@ -52,6 +53,18 @@ export const UploadFab = forwardRef<HTMLButtonElement, { onClick: () => void }>(
     const running = active.find((task) => task.status === "in-progress");
     const kind = running?.type ?? active[0]?.type ?? "upload";
 
+    // 按钮可以拖到任意角落：位置记在本地，下次打开还在原处
+    const drag = useDragSpot("upload", (size) => {
+      const mobile = window.innerWidth < 600;
+      return {
+        x: window.innerWidth - 20 - size.w,
+        y:
+          window.innerHeight -
+          (mobile ? 82 + 14 : 22) -
+          size.h,
+      };
+    });
+
     // 全部传完的那 2.6 秒里闪一下绿勾，和上面的读条保持一致
     const [done, setDone] = useState<"upload" | "download" | null>(null);
     const [hadActive, setHadActive] = useState(false);
@@ -79,14 +92,21 @@ export const UploadFab = forwardRef<HTMLButtonElement, { onClick: () => void }>(
 
     return (
       <Box
+        ref={drag.ref}
+        {...drag.bind}
         sx={{
           position: "fixed",
-          ...FAB_POS,
+          left: drag.spot ? `${drag.spot.x}px` : undefined,
+          top: drag.spot ? `${drag.spot.y}px` : undefined,
+          right: drag.spot ? undefined : FAB_POS.right,
+          bottom: drag.spot ? undefined : FAB_POS.bottom,
+          opacity: drag.spot ? 1 : 0,
           zIndex: 1200,
           width: 76,
           height: 76,
           display: "grid",
           placeItems: "center",
+          touchAction: "none",
           ...FAB_ANIM,
         }}
       >
@@ -161,7 +181,10 @@ export const UploadFab = forwardRef<HTMLButtonElement, { onClick: () => void }>(
           aria-label={count > 0 ? `传输中 ${percent.toFixed(0)}%` : "上传与传输"}
           variant="circular"
           size="large"
-          onClick={onClick}
+          onClick={() => {
+            if (wasDragged(drag.moved)) return;
+            onClick();
+          }}
           sx={{
             width: 62,
             height: 62,
@@ -353,6 +376,8 @@ function UploadDrawer({
   const tasks = useTransferQueue();
   const { count, percent, active } = summarize(tasks);
   const running = active.find((task) => task.status === "in-progress");
+  // 上传浮层要贴着那颗可拖动的按钮
+  const fabSpot = useSpot("upload");
 
   // 关闭时先把子元素依次退出屏幕，再真正卸载
   const [visible, setVisible] = useState(open);
@@ -466,6 +491,21 @@ function UploadDrawer({
 
   const total = rows.length + 1; // 末尾还有一行「传输任务」
 
+  // 浮层跟着那颗按钮走：上面放不下就翻到下面
+  const spot = fabSpot ?? {
+    x: window.innerWidth - 96,
+    y: window.innerHeight - 100,
+  };
+  const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const vh = typeof window === "undefined" ? 768 : window.innerHeight;
+  const panelW = vw < 600 ? Math.min(vw - 24, 320) : 252;
+  const panelLeft = Math.min(
+    Math.max(spot.x + 76 - panelW, 8),
+    Math.max(8, vw - panelW - 8)
+  );
+  const spaceAbove = spot.y - 16;
+  const above = spaceAbove > 240;
+
   return (
     <>
       {!closing && (
@@ -489,16 +529,12 @@ function UploadDrawer({
       <Box
         sx={{
           position: "fixed",
-          ...FAB_POS,
-          bottom: {
-            xs: "calc(168px + env(safe-area-inset-bottom))",
-            sm: 106,
-          },
-          right: 16,
+          left: panelLeft,
+          ...(above
+            ? { bottom: vh - spot.y + 10, maxHeight: Math.min(panelW * 2.6, spaceAbove) }
+            : { top: spot.y + 86, maxHeight: Math.min(panelW * 2.6, vh - spot.y - 100) }),
           zIndex: 1190,
-          width: { xs: "calc(100vw - 40px)", sm: 252 },
-          maxWidth: 300,
-          maxHeight: "62vh",
+          width: panelW,
           overflowY: "auto",
           padding: "9px",
           borderRadius: "18px",
