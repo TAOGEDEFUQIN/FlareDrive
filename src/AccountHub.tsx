@@ -67,7 +67,7 @@ export default function AccountHub({
   const [entries, setEntries] = useState<TrashEntry[]>(
     () => trashSnapshot() ?? []
   );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => !trashSnapshot());
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const name = nickname.trim() || "朋友";
