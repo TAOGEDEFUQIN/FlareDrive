@@ -67,6 +67,21 @@ export function cachedThumbUrl(key: string): string | undefined {
   return hit.url;
 }
 
+/**
+ * 给大图查看器用的“先看这张糊的”：优先用生成过的 720px 小图，
+ * 其次用上传时生成的 144px 缩略图（都是秒开的几十 KB 小文件）。
+ */
+export function previewUrlFor(
+  key: string,
+  digest?: string
+): string | undefined {
+  const id = digest || `k${hashOf(key)}`;
+  const known = readManifest()[id];
+  if (known) return known;
+  if (digest) return `/webdav/_$flaredrive$/thumbnails/${digest}.png`;
+  return undefined;
+}
+
 function remember(key: string, url: string) {
   memo.set(key, { url, at: Date.now() });
   return url;

@@ -711,7 +711,13 @@ function Main({
         .map((file) => {
           const kind = mediaKindOf(file.key);
           return kind
-            ? { key: file.key, name: extractFilename(file.key), kind }
+            ? {
+                key: file.key,
+                name: extractFilename(file.key),
+                kind,
+                thumbnail: file.customMetadata?.thumbnail,
+                size: file.size,
+              }
             : null;
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item)),
@@ -736,9 +742,9 @@ function Main({
     [navigate, onError, mediaItems]
   );
 
-  /** 从「最近 / 收藏」里打开：可能已经不在当前目录，单独播放 */
+  /** 从「最近 / 收藏 / 相册」里打开：可能已经不在当前目录，单独播放 */
   const openLibraryItem = useCallback(
-    (file: FileItem) => {
+    (file: FileItem, list?: FileItem[], at?: number) => {
       if (isDirectory(file)) {
         setSection("files");
         navigate(file.key.endsWith("/") ? file.key : `${file.key}/`);
@@ -747,10 +753,25 @@ function Main({
       pushRecent(file);
       const kind = mediaKindOf(file.key);
       if (kind) {
-        openMediaViewer(
-          [{ key: file.key, name: extractFilename(file.key), kind }],
-          0
-        );
+        // 相册里点开时把同批图片一起带进去，左右就能直接翻
+        const source = list && list.length ? list : [file];
+        const items = source
+          .map((entry) => {
+            const entryKind = mediaKindOf(entry.key);
+            return entryKind
+              ? {
+                  key: entry.key,
+                  name: extractFilename(entry.key),
+                  kind: entryKind,
+                  thumbnail: entry.customMetadata?.thumbnail,
+                  size: entry.size,
+                }
+              : null;
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+        const start =
+          at === undefined ? 0 : items.findIndex((entry) => entry.key === file.key);
+        openMediaViewer(items, Math.max(0, start));
         return;
       }
       openFile(file.key).catch(onError);

@@ -46,7 +46,7 @@ export default function PhotosView({
 }: {
   files: FileItem[];
   loading: boolean;
-  onOpen: (file: FileItem) => void;
+  onOpen: (file: FileItem, list?: FileItem[], index?: number) => void;
   onUpload: () => void;
 }) {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
@@ -56,9 +56,12 @@ export default function PhotosView({
       files
         .filter(isImageFile)
         .map((file) => ({ file, at: stampOf(file) }))
-        .sort((a, b) => b.at - a.at),
+        .sort((a, b) => b.at - a.at)
+        .map((item, index) => ({ ...item, idx: index })),
     [files]
   );
+
+  const flatFiles = useMemo(() => photos.map((item) => item.file), [photos]);
 
   // 先用内存里已经签好的地址铺满，再并发把剩下的补上（一边补一边显示）
   useEffect(() => {
@@ -75,7 +78,10 @@ export default function PhotosView({
   }, [photos]);
 
   const groups = useMemo(() => {
-    const map = new Map<string, { file: FileItem; at: number }[]>();
+    const map = new Map<
+      string,
+      { file: FileItem; at: number; idx: number }[]
+    >();
     for (const item of photos) {
       const key = monthLabel(item.at);
       const list = map.get(key);
@@ -164,9 +170,7 @@ export default function PhotosView({
     );
   }
 
-  let globalIndex = -1;
-
-  return (
+    return (
     <Box sx={{ padding: "0 4px" }}>
       <Typography
         sx={{
@@ -205,14 +209,13 @@ export default function PhotosView({
               columnGap: "8px",
             }}
           >
-            {items.map(({ file, at }, index) => {
-              globalIndex += 1;
+            {items.map(({ file, at, idx }, index) => {
               const src = thumbs[file.key];
               return (
                 <ButtonBase
                   key={file.key}
                   data-fd-key={file.key}
-                  onClick={() => onOpen(file)}
+                  onClick={() => onOpen(file, flatFiles, idx)}
                   sx={{
                     display: "block",
                     width: "100%",
@@ -230,7 +233,7 @@ export default function PhotosView({
                     transition:
                       "transform .35s cubic-bezier(.16,.9,.3,1), box-shadow .35s",
                     animation: `fdPhotoIn .8s cubic-bezier(.16,.9,.3,1) ${
-                      (globalIndex % 12) * 0.035
+                      (idx % 12) * 0.035
                     }s both`,
                     "&:hover": {
                       transform: "translateY(-2px) scale(1.01)",
@@ -335,3 +338,5 @@ export default function PhotosView({
     </Box>
   );
 }
+
+
