@@ -106,9 +106,14 @@ export function useDragSpot(
 ) {
   const spot = useSpot(key);
   const ref = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(
-    null
-  );
+  const drag = useRef<{
+    dx: number;
+    dy: number;
+    sx: number;
+    sy: number;
+    el: HTMLElement;
+    id: number;
+  } | null>(null);
   const moved = useRef(false);
   const [dragging, setDragging] = useState(false);
 
@@ -157,23 +162,27 @@ export function useDragSpot(
       dy: event.clientY - rect.top,
       sx: event.clientX,
       sy: event.clientY,
+      el,
+      id: event.pointerId,
     };
     moved.current = false;
-    setDragging(true);
-    try {
-      el.setPointerCapture(event.pointerId);
-    } catch {
-      /* ignore */
-    }
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    const { dx, dy, sx, sy } = drag.current;
+    const current = drag.current;
+    if (!current) return;
+    const { dx, dy, sx, sy } = current;
     if (!moved.current) {
       if (Math.abs(event.clientX - sx) < 5 && Math.abs(event.clientY - sy) < 5)
         return;
       moved.current = true;
+      // 确认是在拖了才捕获指针：直接按下就捕获会把 click 抢走，按钮就点不动了
+      setDragging(true);
+      try {
+        current.el.setPointerCapture(current.id);
+      } catch {
+        /* ignore */
+      }
     }
     setSpot(
       key,
@@ -183,13 +192,19 @@ export function useDragSpot(
   };
 
   const finish = () => {
-    if (!drag.current) return;
+    const current = drag.current;
+    if (!current) return;
     drag.current = null;
     setDragging(false);
-    const current = spotOf(key);
-    if (!current) return;
+    try {
+      current.el.releasePointerCapture(current.id);
+    } catch {
+      /* ignore */
+    }
+    const spotNow = spotOf(key);
+    if (!spotNow) return;
     const size = measure();
-    const next = options?.snap ? options.snap(current, size) : current;
+    const next = options?.snap ? options.snap(spotNow, size) : spotNow;
     setSpot(key, next, true);
   };
 
