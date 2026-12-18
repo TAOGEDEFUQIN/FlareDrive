@@ -178,6 +178,8 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   const [seenAt, setSeenAt] = useState(() => readSeen());
   const [live, setLive] = useState(false);
   const linkRef = useRef<ChatLink | null>(null);
+  /* 只要成功连过一次，就说明服务端有完整历史，断线时不要再拿旧文件覆盖 */
+  const everLive = useRef(false);
   const [alias, setAlias] = useState(() => myAlias());
   const [aliasOpen, setAliasOpen] = useState(false);
   const [aliasDraft, setAliasDraft] = useState("");
@@ -196,7 +198,10 @@ export default function ChatDock({ nickname }: { nickname: string }) {
         setMessages((prev) => mergeMessages(prev, [message]));
         setPending((prev) => prev.filter((item) => item.id !== message.id));
       },
-      onStatus: setLive,
+      onStatus: (connected) => {
+        if (connected) everLive.current = true;
+        setLive(connected);
+      },
     });
     linkRef.current = link;
     return () => {
@@ -205,9 +210,9 @@ export default function ChatDock({ nickname }: { nickname: string }) {
     };
   }, []);
 
-  /* 长连接不通时才退回轮询，保证离线也还能看历史 */
+  /* 长连接完全不可用时才退回轮询（旧文件存储），避免覆盖服务端历史 */
   useEffect(() => {
-    if (live) return;
+    if (live || everLive.current) return;
     let alive = true;
     const tick = async () => {
       if (document.hidden) return;
