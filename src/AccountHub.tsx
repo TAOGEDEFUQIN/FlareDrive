@@ -35,26 +35,9 @@ const TABS: { key: HubTab; label: string; icon: ReactNode }[] = [
   { key: "account", label: "账号", icon: <PersonOutlineRoundedIcon /> },
 ];
 
-/**
- * 点问候框打开的「一体化」面板：
- * 存储统计（和原来的存储分区一模一样）、回收站、账号操作都在这里，
- * 这样分区导航就不用再单独留「存储」和「回收站」两个入口。
- */
-export default function AccountHub({
-  open,
-  onClose,
-  nickname,
-  mode,
-  onToggleMode,
-  onRenameNickname,
-  onOpenShares,
-  onCleanup,
-  onLogout,
-  onError,
-}: {
-  open: boolean;
-  onClose: () => void;
-  nickname: string;
+type HubBodyProps = {
+  /** 面板是不是正被看着：只有看着的时候才去拉回收站、才响应刷新事件 */
+  active: boolean;
   mode: "light" | "dark";
   onToggleMode: () => void;
   onRenameNickname: () => void;
@@ -62,7 +45,28 @@ export default function AccountHub({
   onCleanup: () => void;
   onLogout: () => void;
   onError: (error: Error) => void;
-}) {
+  /** 窄屏弹窗里点菜单项后要收起来；左栏常驻时不需要 */
+  onClose?: () => void;
+  /** 左栏那一条很窄，间距和内边距都收一收 */
+  compact?: boolean;
+};
+
+/**
+ * 存储 / 回收站 / 账号 三块内容本体：
+ * 窄屏用在弹出的面板里，宽屏直接铺在左边那一栏，一直看得见。
+ */
+export function AccountHubBody({
+  active,
+  mode,
+  onToggleMode,
+  onRenameNickname,
+  onOpenShares,
+  onCleanup,
+  onLogout,
+  onError,
+  onClose,
+  compact = false,
+}: HubBodyProps) {
   const [tab, setTab] = useState<HubTab>("storage");
   const [entries, setEntries] = useState<TrashEntry[]>(
     () => trashSnapshot() ?? []
@@ -70,39 +74,40 @@ export default function AccountHub({
   const [loading, setLoading] = useState(() => !trashSnapshot());
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const name = nickname.trim() || "朋友";
+  const loadTrash = useCallback(
+    async (force = false) => {
+      const cached = trashSnapshot();
+      if (cached) setEntries(cached);
+      setLoading(!cached);
+      try {
+        setEntries(await listTrash(force));
+      } catch (error) {
+        onError(error as Error);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onError]
+  );
 
-  const loadTrash = useCallback(async (force = false) => {
-    const cached = trashSnapshot();
-    if (cached) setEntries(cached);
-    setLoading(!cached);
-    try {
-      setEntries(await listTrash(force));
-    } catch (error) {
-      onError(error as Error);
-    } finally {
-      setLoading(false);
-    }
-  }, [onError]);
-
-  // 每次开门都回到存储页，跟"点开就是存储"的预期一致
+  // 每次真正看到它都回到存储页，跟「点开就是存储」的预期一致
   useEffect(() => {
-    if (open) setTab("storage");
-  }, [open]);
+    if (active) setTab("storage");
+  }, [active]);
 
   useEffect(() => {
-    if (!open || tab !== "trash") return;
+    if (!active || tab !== "trash") return;
     void loadTrash(false);
-  }, [open, tab, loadTrash]);
+  }, [active, tab, loadTrash]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const sync = () => {
       if (tab === "trash") void loadTrash(true);
     };
     window.addEventListener(TRASH_EVENT, sync);
     return () => window.removeEventListener(TRASH_EVENT, sync);
-  }, [open, tab, loadTrash]);
+  }, [active, tab, loadTrash]);
 
   const refreshFiles = () => {
     window.dispatchEvent(new Event("flaredrive:refresh"));
@@ -151,6 +156,206 @@ export default function AccountHub({
       setBusyId(null);
     }
   };
+
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: 0,
+        flex: 1,
+        ...(compact
+          ? {
+              borderRadius: "20px",
+              backgroundColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(20,23,40,0.72)"
+                  : "rgba(255,255,255,0.72)",
+              border: "1px solid",
+              borderColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.07)"
+                  : "rgba(255,255,255,0.9)",
+              boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
+              backdropFilter: "blur(18px) saturate(160%)",
+              overflow: "hidden",
+            }
+          : {}),
+      }}
+    >
+      {/* 三个分区 */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: compact ? 0.4 : 0.5,
+          margin: compact ? "8px 8px 4px" : { xs: "2px 14px 6px", sm: "2px 20px 8px" },
+          padding: "3px",
+          borderRadius: "14px",
+          flexShrink: 0,
+          backgroundColor: (theme) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.05)"
+              : "rgba(99,102,241,0.08)",
+        }}
+      >
+        {TABS.map((item) => {
+          const activeTab = item.key === tab;
+          return (
+            <ButtonBase
+              key={item.key}
+              onClick={() => setTab(item.key)}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: compact ? 0.35 : 0.6,
+                padding: compact ? "6px 2px" : "7px 6px",
+                borderRadius: "11px",
+                fontSize: compact ? 11.5 : 12.5,
+                fontWeight: activeTab ? 700 : 600,
+                color: activeTab ? "#fff" : "text.secondary",
+                background: activeTab
+                  ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                  : "transparent",
+                boxShadow: activeTab
+                  ? "0 12px 24px -18px rgba(99,102,241,0.95)"
+                  : "none",
+                transition:
+                  "background .32s cubic-bezier(.16,.9,.3,1), color .3s",
+                "& svg": { fontSize: compact ? 14 : 16 },
+                "&:hover": {
+                  color: activeTab ? "#fff" : "text.primary",
+                },
+              }}
+            >
+              {item.icon}
+              {item.label}
+              {item.key === "trash" && entries.length > 0 && (
+                <Box
+                  component="span"
+                  sx={{
+                    minWidth: 15,
+                    height: 15,
+                    padding: "0 4px",
+                    borderRadius: 999,
+                    fontSize: 10,
+                    lineHeight: "15px",
+                    fontWeight: 700,
+                    backgroundColor: activeTab
+                      ? "rgba(255,255,255,0.3)"
+                      : "rgba(99,102,241,0.18)",
+                    color: activeTab ? "#fff" : "primary.main",
+                  }}
+                >
+                  {entries.length > 99 ? "99+" : entries.length}
+                </Box>
+              )}
+            </ButtonBase>
+          );
+        })}
+      </Box>
+
+      {/* 内容区 */}
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+          padding: compact
+            ? "2px 10px 12px"
+            : { xs: "4px 14px 18px", sm: "4px 20px 20px" },
+          scrollbarWidth: "thin",
+        }}
+      >
+        <Box
+          key={tab}
+          sx={{ animation: "fdRise .42s cubic-bezier(.16,.9,.3,1) both" }}
+        >
+          {tab === "storage" && <StorageView />}
+
+          {tab === "trash" && (
+            <TrashView
+              entries={entries}
+              loading={loading}
+              busyId={busyId}
+              onRestore={handleRestore}
+              onPurge={handlePurge}
+              onEmpty={handleEmpty}
+            />
+          )}
+
+          {tab === "account" && (
+            <Box
+              sx={{
+                "& .MuiMenuItem-root": {
+                  borderRadius: "13px",
+                  margin: "3px 0",
+                  fontSize: compact ? 13 : 14,
+                  paddingTop: compact ? "7px" : "9px",
+                  paddingBottom: compact ? "7px" : "9px",
+                },
+                "& .MuiDivider-root": { margin: "6px 0" },
+              }}
+            >
+              <AccountMenuItems
+                close={() => onClose?.()}
+                mode={mode}
+                onToggleMode={onToggleMode}
+                showThemeItem
+                onRenameNickname={onRenameNickname}
+                onOpenShares={onOpenShares}
+                onCleanup={onCleanup}
+                onLogout={onLogout}
+              />
+            </Box>
+          )}
+        </Box>
+      </Box>
+
+      {tab === "trash" && busyId === "all" && (
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 1,
+            padding: "6px 0 10px",
+            fontSize: 12,
+            color: "text.secondary",
+          }}
+        >
+          <CircularProgress size={13} />
+          正在清空回收站…
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+/**
+ * 窄屏：点问候框弹出的「一体化」面板
+ * （存储统计、回收站、账号操作都在这里，分区导航就不用再留这两个入口）
+ */
+export default function AccountHub({
+  open,
+  onClose,
+  nickname,
+  mode,
+  onToggleMode,
+  onRenameNickname,
+  onOpenShares,
+  onCleanup,
+  onLogout,
+  onError,
+}: Omit<HubBodyProps, "active" | "compact"> & {
+  open: boolean;
+  nickname: string;
+}) {
+  const name = nickname.trim() || "朋友";
 
   return (
     <Dialog
@@ -238,152 +443,17 @@ export default function AccountHub({
         </IconButton>
       </Box>
 
-      {/* 三个分区 */}
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.5,
-          margin: { xs: "2px 14px 6px", sm: "2px 20px 8px" },
-          padding: "3px",
-          borderRadius: "14px",
-          backgroundColor: (theme) =>
-            theme.palette.mode === "dark"
-              ? "rgba(255,255,255,0.05)"
-              : "rgba(99,102,241,0.08)",
-        }}
-      >
-        {TABS.map((item) => {
-          const active = item.key === tab;
-          return (
-            <ButtonBase
-              key={item.key}
-              onClick={() => setTab(item.key)}
-              sx={{
-                flex: 1,
-                minWidth: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 0.6,
-                padding: "7px 6px",
-                borderRadius: "11px",
-                fontSize: 12.5,
-                fontWeight: active ? 700 : 600,
-                color: active ? "#fff" : "text.secondary",
-                background: active
-                  ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
-                  : "transparent",
-                boxShadow: active
-                  ? "0 12px 24px -18px rgba(99,102,241,0.95)"
-                  : "none",
-                transition:
-                  "background .32s cubic-bezier(.16,.9,.3,1), color .3s",
-                "& svg": { fontSize: 16 },
-                "&:hover": {
-                  color: active ? "#fff" : "text.primary",
-                },
-              }}
-            >
-              {item.icon}
-              {item.label}
-              {item.key === "trash" && entries.length > 0 && (
-                <Box
-                  component="span"
-                  sx={{
-                    minWidth: 15,
-                    height: 15,
-                    padding: "0 4px",
-                    borderRadius: 999,
-                    fontSize: 10,
-                    lineHeight: "15px",
-                    fontWeight: 700,
-                    backgroundColor: active
-                      ? "rgba(255,255,255,0.3)"
-                      : "rgba(99,102,241,0.18)",
-                    color: active ? "#fff" : "primary.main",
-                  }}
-                >
-                  {entries.length > 99 ? "99+" : entries.length}
-                </Box>
-              )}
-            </ButtonBase>
-          );
-        })}
-      </Box>
-
-      {/* 内容区 */}
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: "auto",
-          overscrollBehavior: "contain",
-          padding: { xs: "4px 14px 18px", sm: "4px 20px 20px" },
-          scrollbarWidth: "thin",
-        }}
-      >
-        <Box
-          key={tab}
-          sx={{ animation: "fdRise .42s cubic-bezier(.16,.9,.3,1) both" }}
-        >
-          {tab === "storage" && <StorageView />}
-
-          {tab === "trash" && (
-            <TrashView
-              entries={entries}
-              loading={loading}
-              busyId={busyId}
-              onRestore={handleRestore}
-              onPurge={handlePurge}
-              onEmpty={handleEmpty}
-            />
-          )}
-
-          {tab === "account" && (
-            <Box
-              sx={{
-                "& .MuiMenuItem-root": {
-                  borderRadius: "13px",
-                  margin: "3px 0",
-                  fontSize: 14,
-                  paddingTop: "9px",
-                  paddingBottom: "9px",
-                },
-                "& .MuiDivider-root": { margin: "6px 0" },
-              }}
-            >
-              <AccountMenuItems
-                close={onClose}
-                mode={mode}
-                onToggleMode={onToggleMode}
-                showThemeItem
-                onRenameNickname={onRenameNickname}
-                onOpenShares={onOpenShares}
-                onCleanup={onCleanup}
-                onLogout={onLogout}
-              />
-            </Box>
-          )}
-        </Box>
-      </Box>
-
-      {tab === "trash" && busyId === "all" && (
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 1,
-            padding: "6px 0 10px",
-            fontSize: 12,
-            color: "text.secondary",
-          }}
-        >
-          <CircularProgress size={13} />
-          正在清空回收站…
-        </Box>
-      )}
+      <AccountHubBody
+        active={open}
+        mode={mode}
+        onToggleMode={onToggleMode}
+        onRenameNickname={onRenameNickname}
+        onOpenShares={onOpenShares}
+        onCleanup={onCleanup}
+        onLogout={onLogout}
+        onError={onError}
+        onClose={onClose}
+      />
     </Dialog>
   );
 }

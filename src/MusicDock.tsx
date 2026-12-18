@@ -25,7 +25,7 @@ import {
 } from "@mui/icons-material";
 
 import { downloadFile } from "./app/auth";
-import { useDragSpot, wasDragged } from "./app/float";
+import { reservedRightNow, useDragSpot, wasDragged } from "./app/float";
 import {
   MusicState,
   cycleRepeat,
@@ -93,7 +93,9 @@ export default function MusicDock() {
         const vh = window.innerHeight;
         const y = Math.min(Math.max(spot.y, 8), Math.max(8, vh - size.h - 8));
         if (spot.x <= 26) return { x: -size.w + 16, y };
-        if (spot.x + size.w >= vw - 26) return { x: vw - 16, y };
+        /* 右边被侧栏占着时不往右吸，免得藏进聊天栏里 */
+        if (reservedRightNow() === 0 && spot.x + size.w >= vw - 26)
+          return { x: vw - 16, y };
         return { x: spot.x, y };
       },
     }

@@ -169,7 +169,15 @@ function Bubble({
   );
 }
 
-export default function ChatDock({ nickname }: { nickname: string }) {
+export default function ChatDock({
+  nickname,
+  mode = "dock",
+}: {
+  nickname: string;
+  /** column：宽屏右侧那一栏常驻；dock：右上角图标点开的下拉 */
+  mode?: "dock" | "column";
+}) {
+  const column = mode === "column";
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -295,13 +303,13 @@ export default function ChatDock({ nickname }: { nickname: string }) {
 
   /* 面板打开或来新消息时更新已读位置 */
   useEffect(() => {
-    if (!open) return;
+    if (!open && !column) return;
     const latest = messages.reduce((max, msg) => Math.max(max, msg.at), 0);
     if (latest > seenAt) {
       writeSeen(latest);
       setSeenAt(latest);
     }
-  }, [open, messages, seenAt]);
+  }, [open, column, messages, seenAt]);
 
   const close = useCallback(() => {
     setClosing(true);
@@ -326,10 +334,10 @@ export default function ChatDock({ nickname }: { nickname: string }) {
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !column) return;
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [open, view.length]);
+  }, [open, column, view.length]);
 
   const handleSend = useCallback(async () => {
     const text = draft.trim();
@@ -373,6 +381,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
 
   return (
     <>
+      {!column && (
       <Box
         sx={{
           position: "fixed",
@@ -436,9 +445,11 @@ export default function ChatDock({ nickname }: { nickname: string }) {
         </ButtonBase>
       </Tooltip>
       </Box>
+      )}
 
-      {open && (
+      {(column || open) && (
         <>
+          {!column && (
           <Box
             onClick={close}
             sx={{
@@ -450,35 +461,59 @@ export default function ChatDock({ nickname }: { nickname: string }) {
               ...ANIM,
             }}
           />
+          )}
           <Box
-            sx={{
-              position: "fixed",
-              top: panelTop,
-              right: edge,
-              width: panelW,
-              zIndex: 1250,
-              display: "flex",
-              flexDirection: "column",
-              maxHeight: panelMaxH,
-              borderRadius: "18px",
-              overflow: "hidden",
-              transformOrigin: "top right",
-              backgroundColor: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "rgba(22,25,42,0.96)"
-                  : "rgba(255,255,255,0.97)",
-              border: "1px solid",
-              borderColor: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(255,255,255,0.95)",
-              boxShadow: "0 30px 70px -34px rgba(18,22,45,0.7)",
-              backdropFilter: "blur(22px) saturate(160%)",
-              ...ANIM,
-              animation: closing
-                ? "fdChatOut .2s ease-in both"
-                : "fdChatIn .28s cubic-bezier(.16,.9,.3,1) both",
-            }}
+            sx={
+              column
+                ? {
+                    display: "flex",
+                    flexDirection: "column",
+                    height: "100%",
+                    width: "100%",
+                    minHeight: 0,
+                    borderRadius: "22px",
+                    overflow: "hidden",
+                    backgroundColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(20,23,40,0.74)"
+                        : "rgba(255,255,255,0.74)",
+                    border: "1px solid",
+                    borderColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(255,255,255,0.07)"
+                        : "rgba(255,255,255,0.9)",
+                    boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
+                    backdropFilter: "blur(18px) saturate(160%)",
+                  }
+                : {
+                    position: "fixed",
+                    top: panelTop,
+                    right: edge,
+                    width: panelW,
+                    zIndex: 1250,
+                    display: "flex",
+                    flexDirection: "column",
+                    maxHeight: panelMaxH,
+                    borderRadius: "18px",
+                    overflow: "hidden",
+                    transformOrigin: "top right",
+                    backgroundColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(22,25,42,0.96)"
+                        : "rgba(255,255,255,0.97)",
+                    border: "1px solid",
+                    borderColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(255,255,255,0.08)"
+                        : "rgba(255,255,255,0.95)",
+                    boxShadow: "0 30px 70px -34px rgba(18,22,45,0.7)",
+                    backdropFilter: "blur(22px) saturate(160%)",
+                    ...ANIM,
+                    animation: closing
+                      ? "fdChatOut .2s ease-in both"
+                      : "fdChatIn .28s cubic-bezier(.16,.9,.3,1) both",
+                  }
+            }
           >
             <Box
               sx={{
@@ -692,7 +727,7 @@ export default function ChatDock({ nickname }: { nickname: string }) {
             </Box>
 
             {/* 电脑端左下角的缩放把手：往左拉变宽，往下拉变高 */}
-            {!mobile && (
+            {!column && !mobile && (
               <Box
                 onPointerDown={onResizeDown}
                 onPointerMove={onResizeMove}

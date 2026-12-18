@@ -21,6 +21,21 @@ let spots: Record<string, Spot> = {};
 let hydrated = false;
 const subs = new Set<() => void>();
 
+/** 右侧被侧栏占掉多少像素：悬浮件不往这块里放 */
+let reservedRight = 0;
+let reserveVersion = 0;
+
+export function setReservedRight(px: number) {
+  if (px === reservedRight) return;
+  reservedRight = px;
+  reserveVersion += 1;
+  notify();
+}
+
+export function reservedRightNow() {
+  return reservedRight;
+}
+
 function loadAll() {
   if (hydrated) return;
   hydrated = true;
@@ -90,7 +105,10 @@ export function clampSpot(spot: Spot, size: Size, margin = 6): Spot {
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
   return {
-    x: Math.min(Math.max(spot.x, margin), Math.max(margin, vw - size.w - margin)),
+    x: Math.min(
+      Math.max(spot.x, margin),
+      Math.max(margin, vw - size.w - margin - reservedRight)
+    ),
     y: Math.min(Math.max(spot.y, margin), Math.max(margin, vh - size.h - margin)),
   };
 }
@@ -116,6 +134,18 @@ export function useDragSpot(
   } | null>(null);
   const moved = useRef(false);
   const [dragging, setDragging] = useState(false);
+
+  /* 右侧栏出现/消失时，把被压住的悬浮件挪回可用区域 */
+  const reserveTick = useSyncExternalStore(
+    (fn) => {
+      subs.add(fn);
+      return () => {
+        subs.delete(fn);
+      };
+    },
+    () => reserveVersion,
+    () => 0
+  );
 
   const measure = (): Size => {
     const el = ref.current;
@@ -151,6 +181,19 @@ export function useDragSpot(
     return () => window.removeEventListener("resize", onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // 侧栏占位变了：只往左收，不动用户自己贴左边的那点位置
+  useEffect(() => {
+    if (!reserveVersion) return;
+    const current = spotOf(key);
+    if (!current) return;
+    const size = measure();
+    if (!size.w) return;
+    const vw = window.innerWidth;
+    const maxX = Math.max(6, vw - size.w - 6 - reservedRight);
+    if (current.x > maxX) setSpot(key, { x: maxX, y: current.y }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reserveTick, key]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const el = ref.current;

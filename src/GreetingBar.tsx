@@ -167,8 +167,8 @@ export default function GreetingBar({
         margin: rail ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
         padding: rail ? "8px 12px" : { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: { xs: "14px", sm: "16px" },
-        width: rail ? 260 : "fit-content",
-        maxWidth: rail ? 260 : "calc(100% - 54px)",
+        width: rail ? "100%" : "fit-content",
+        maxWidth: rail ? "100%" : "calc(100% - 54px)",
         boxSizing: "border-box",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"

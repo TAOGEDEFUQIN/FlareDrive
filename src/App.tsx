@@ -1,5 +1,12 @@
 import { ThemeProvider } from "@mui/material/styles";
-import { CssBaseline, GlobalStyles, Snackbar, Stack } from "@mui/material";
+import {
+  Box,
+  CssBaseline,
+  GlobalStyles,
+  Snackbar,
+  Stack,
+  useMediaQuery,
+} from "@mui/material";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { SortKey, ViewMode } from "./Header";
@@ -8,7 +15,8 @@ import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
 import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
-import GreetingRail from "./GreetingRail";
+import GreetingBar from "./GreetingBar";
+import LeftRail from "./LeftRail";
 import AccountHub from "./AccountHub";
 import ChatDock from "./ChatDock";
 import MusicDock from "./MusicDock";
@@ -17,6 +25,7 @@ import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
 import { TransferQueueProvider } from "./app/transferQueue";
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
+import { setReservedRight } from "./app/float";
 import {
   DayBucket,
   NAME_KEY,
@@ -71,8 +80,16 @@ function Workspace({
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
+  /* 三栏（左：问候+存储，右：聊天）只在真的排得下时才开，否则退回单栏 */
+  const wide = useMediaQuery("(min-width:1600px)");
 
   // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
+
+  // 右侧聊天栏占着 300 + 两侧留白：悬浮件别往那块里跑
+  useEffect(() => {
+    setReservedRight(wide ? 332 : 0);
+    return () => setReservedRight(0);
+  }, [wide]);
 
   // 大文件并行下载开始时自动弹出传输面板
   useEffect(() => {
@@ -89,20 +106,53 @@ function Workspace({
         zIndex: 1,
         height: "100%",
         width: "100%",
-        maxWidth: 1280,
+        maxWidth: wide ? "min(1280px, calc(100vw - 660px))" : 1280,
         margin: "0 auto",
-        padding: { xs: "0 18px 18px", xl: "12px 18px 18px" },
+        padding: wide ? "14px 18px 18px" : "0 18px 18px",
         boxSizing: "border-box",
       }}
     >
-      {/* 顶部不再占一整行：宽屏时问候收进左侧空白栏，聊天挂在右上角下拉 */}
-      <GreetingRail
-        nickname={nickname}
-        weather={weather}
-        bucket={bucket}
-        onOpenHub={() => setHubOpen(true)}
-      />
-      <ChatDock nickname={nickname} />
+      {/* 宽屏三栏：左栏问候 + 存储，中间内容，右栏聊天；窄屏还是老样子 */}
+      {wide ? (
+        <LeftRail
+          nickname={nickname}
+          weather={weather}
+          bucket={bucket}
+          mode={mode}
+          onToggleMode={onToggleMode}
+          onRenameNickname={onRenameNickname}
+          onOpenShares={() =>
+            window.dispatchEvent(new Event("flaredrive:open-shares"))
+          }
+          onCleanup={() => setShowCleanup(true)}
+          onLogout={onLogout}
+          onError={onError}
+        />
+      ) : (
+        <GreetingBar
+          nickname={nickname}
+          weather={weather}
+          bucket={bucket}
+          onOpenHub={() => setHubOpen(true)}
+        />
+      )}
+      {wide ? (
+        <Box
+          sx={{
+            position: "fixed",
+            right: 16,
+            top: 14,
+            bottom: 14,
+            width: 300,
+            zIndex: 1245,
+            animation: "fdGreetIn .6s cubic-bezier(.16,.9,.3,1) both",
+          }}
+        >
+          <ChatDock nickname={nickname} mode="column" />
+        </Box>
+      ) : (
+        <ChatDock nickname={nickname} />
+      )}
       <MusicDock />
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
       <Main
