@@ -265,9 +265,6 @@ function Main({
   mode,
   onToggleMode,
   onCreateFolder,
-  transferCount,
-  transferPercent,
-  transferType,
   onError,
 }: {
   search: string;
@@ -279,9 +276,6 @@ function Main({
   mode: "light" | "dark";
   onToggleMode: () => void;
   onCreateFolder: () => void;
-  transferCount: number;
-  transferPercent: number;
-  transferType: "upload" | "download";
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
@@ -1408,9 +1402,6 @@ function Main({
           mode={mode}
           onToggleMode={onToggleMode}
           onCreateFolder={onCreateFolder}
-          transferCount={transferCount}
-          transferPercent={transferPercent}
-          transferType={transferType}
         />
       </Box>
 

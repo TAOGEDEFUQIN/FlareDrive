@@ -1,15 +1,6 @@
-import {
-  Badge,
-  Box,
-  ButtonBase,
-  IconButton,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Box, IconButton, Tooltip } from "@mui/material";
 import {
   Close as CloseIcon,
-  CloudDownload as CloudDownloadIcon,
-  CloudUpload as CloudUploadIcon,
   CreateNewFolder as CreateNewFolderIcon,
   DarkMode as DarkModeIcon,
   GridView as GridViewIcon,
@@ -51,9 +42,6 @@ function Header({
   mode,
   onToggleMode,
   onCreateFolder,
-  transferCount,
-  transferPercent,
-  transferType,
 }: {
   searchOpen: boolean;
   onSearchOpenChange: (value: boolean) => void;
@@ -63,9 +51,6 @@ function Header({
   mode: "light" | "dark";
   onToggleMode: () => void;
   onCreateFolder: () => void;
-  transferCount: number;
-  transferPercent: number;
-  transferType: "upload" | "download";
 }) {
   return (
     <Box
@@ -127,58 +112,6 @@ function Header({
         </IconButton>
       </Tooltip>
 
-      {/* 上传 / 下载入口常驻，手机上只留图标 */}
-      <ButtonBase
-        onClick={() => window.dispatchEvent(new Event("flaredrive:show-progress"))}
-        aria-label="传输进度"
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.6,
-          padding: { xs: "4px 7px 4px 5px", sm: "5px 11px 5px 9px" },
-          borderRadius: 999,
-          flexShrink: 0,
-          border: "1px solid",
-          borderColor:
-            transferCount > 0
-              ? "rgba(99,102,241,0.55)"
-              : (theme) =>
-                  theme.palette.mode === "dark"
-                    ? "rgba(255,255,255,0.1)"
-                    : "rgba(99,102,241,0.22)",
-          backgroundColor: (theme) =>
-            transferCount > 0
-              ? "rgba(99,102,241,0.12)"
-              : theme.palette.mode === "dark"
-              ? "rgba(12,15,28,0.5)"
-              : "rgba(255,255,255,0.7)",
-          "&:hover": { backgroundColor: "rgba(99,102,241,0.18)" },
-        }}
-      >
-        <Badge
-          badgeContent={transferCount}
-          color="primary"
-          overlap="circular"
-          sx={{ "& .MuiBadge-badge": { fontSize: 10, height: 16, minWidth: 16 } }}
-        >
-          {transferType === "download" ? (
-            <CloudDownloadIcon sx={{ fontSize: 19, color: "primary.main" }} />
-          ) : (
-            <CloudUploadIcon sx={{ fontSize: 19, color: "primary.main" }} />
-          )}
-        </Badge>
-        <Typography
-          sx={{
-            display: { xs: "none", sm: "block" },
-            fontSize: 12,
-            fontWeight: 600,
-            whiteSpace: "nowrap",
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {transferCount > 0 ? `${transferPercent.toFixed(0)}%` : "传输"}
-        </Typography>
-      </ButtonBase>
     </Box>
   );
 }

@@ -6,16 +6,13 @@ import { SortKey, ViewMode } from "./Header";
 import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
-import TransferStrip, { summarize } from "./TransferStrip";
+import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
 import MediaViewer from "./MediaViewer";
 import { NameDialog } from "./Dialogs";
 import CleanupDialog from "./CleanupDialog";
-import {
-  TransferQueueProvider,
-  useTransferQueue,
-} from "./app/transferQueue";
+import { TransferQueueProvider } from "./app/transferQueue";
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
 import {
   DayBucket,
@@ -70,12 +67,8 @@ function Workspace({
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
-  const tasks = useTransferQueue();
-  const { count, percent, active } = summarize(tasks);
-  const transferType =
-    active.find((task) => task.status === "in-progress")?.type ??
-    active[0]?.type ??
-    "upload";
+
+  // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
 
   // 大文件并行下载开始时自动弹出传输面板
   useEffect(() => {
@@ -140,9 +133,6 @@ function Workspace({
         onCreateFolder={() =>
           window.dispatchEvent(new Event("flaredrive:create-folder"))
         }
-        transferCount={count}
-        transferPercent={percent}
-        transferType={transferType}
         onError={onError}
       />
       <ProgressDialog
