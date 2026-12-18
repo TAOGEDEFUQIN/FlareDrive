@@ -1,7 +1,9 @@
-import { Box, Typography } from "@mui/material";
-import { useMemo } from "react";
+import { Box, ButtonBase, Menu, Typography } from "@mui/material";
+import { useMemo, useState } from "react";
 import { BUCKET_HINT, DayBucket, bucketOf } from "./app/persona";
 import { WEATHER_ICON, WeatherInfo, WeatherKind, sunOf } from "./app/weather";
+import AccountMenuItems from "./AccountMenu";
+import type { SortKey } from "./Header";
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -95,16 +97,37 @@ function iconOf(kind: WeatherKind, isDay: boolean) {
   return WEATHER_ICON[kind];
 }
 
-/** 常驻在页面左上角的问候：问候 + 昵称，下面一行把天气、气温与关心说成一整句 */
+/** 常驻在页面左上角的问候：本身就是按钮，点开是「存储 + 账号」菜单 */
 export default function GreetingBar({
   nickname,
   weather,
   bucket,
+  mode,
+  onToggleMode,
+  sort,
+  onSortChange,
+  onRenameNickname,
+  onOpenShares,
+  onCleanup,
+  onLogout,
+  onOpenStorage,
+  storageHint,
 }: {
   nickname: string;
   weather: WeatherInfo | null;
   bucket: DayBucket;
+  mode: "light" | "dark";
+  onToggleMode: () => void;
+  sort: SortKey;
+  onSortChange: (value: SortKey) => void;
+  onRenameNickname: () => void;
+  onOpenShares: () => void;
+  onCleanup: () => void;
+  onLogout: () => void;
+  onOpenStorage: () => void;
+  storageHint?: string;
 }) {
+  const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const lines = useMemo(() => {
     const now = new Date();
     const sun = sunOf(weather);
@@ -143,13 +166,19 @@ export default function GreetingBar({
   }, [nickname, weather, bucket]);
 
   return (
-    <Box
+    <>
+    <ButtonBase
       aria-live="polite"
+      aria-haspopup="menu"
+      aria-expanded={Boolean(anchor) ? "true" : "false"}
+      onClick={(event) => setAnchor(event.currentTarget)}
       data-fd="greet"
       className="fd-greet"
       sx={{
         display: "flex",
         alignItems: "center",
+        justifyContent: "flex-start",
+        textAlign: "left",
         gap: { xs: 0.85, sm: 1.4 },
         margin: { xs: "8px 10px 0", sm: "12px 18px 0" },
         padding: { xs: "5px 9px", sm: "9px 14px" },
@@ -167,7 +196,12 @@ export default function GreetingBar({
             : "rgba(255,255,255,0.9)",
         boxShadow: "0 18px 40px -32px rgba(18,22,45,0.6)",
         backdropFilter: "blur(18px) saturate(160%)",
+        transition: "transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s",
         animation: "fdGreetIn .95s cubic-bezier(.16,.9,.3,1) both",
+        "&:hover": {
+          transform: "translateY(-1px)",
+          boxShadow: "0 22px 44px -30px rgba(79,70,229,0.7)",
+        },
       }}
     >
       <Box
@@ -257,7 +291,31 @@ export default function GreetingBar({
           {lines.body}
         </Typography>
       </Box>
-    </Box>
+    </ButtonBase>
+
+      <Menu
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        transformOrigin={{ vertical: "top", horizontal: "left" }}
+        MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
+      >
+        <AccountMenuItems
+          close={() => setAnchor(null)}
+          mode={mode}
+          onToggleMode={onToggleMode}
+          sort={sort}
+          onSortChange={onSortChange}
+          onRenameNickname={onRenameNickname}
+          onOpenShares={onOpenShares}
+          onCleanup={onCleanup}
+          onLogout={onLogout}
+          onOpenStorage={onOpenStorage}
+          storageHint={storageHint}
+        />
+      </Menu>
+    </>
   );
 }
 

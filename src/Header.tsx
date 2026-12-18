@@ -4,11 +4,9 @@ import {
   Box,
   ButtonBase,
   IconButton,
-  InputBase,
   ListItemIcon,
   Menu,
   MenuItem,
-  Toolbar,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -21,12 +19,7 @@ import {
   DarkMode as DarkModeIcon,
   GridView as GridViewIcon,
   LightMode as LightModeIcon,
-  Logout as LogoutIcon,
-  CleaningServices as CleaningServicesIcon,
-  MoreHoriz as MoreHorizIcon,
-  Person as PersonIcon,
   Search as SearchIcon,
-  ShareOutlined as ShareOutlinedIcon,
   Sort as SortIcon,
   SwapVert as SwapVertIcon,
   ViewList as ViewListIcon,
@@ -52,135 +45,81 @@ export const SORT_LABELS: Record<SortKey, string> = {
   "size-asc": "从小到大",
 };
 
+/**
+ * 路径行的右侧工具组：搜索只留一个图标，点开才铺开输入框，
+ * 其余操作都在这一行里，不再单独占顶部一整行。
+ */
 function Header({
-  search,
-  onSearchChange,
+  searchOpen,
+  onSearchOpenChange,
+  showSearch,
   view,
   onViewChange,
   sort,
   onSortChange,
   mode,
   onToggleMode,
-  onShowProgress,
-  onLogout,
   onCreateFolder,
   transferCount,
   transferPercent,
   transferType,
-  nickname,
-  onRenameNickname,
-  onCleanup,
-  onOpenShares,
 }: {
-  search: string;
-  onSearchChange: (value: string) => void;
+  searchOpen: boolean;
+  onSearchOpenChange: (value: boolean) => void;
+  showSearch: boolean;
   view: ViewMode;
   onViewChange: (value: ViewMode) => void;
   sort: SortKey;
   onSortChange: (value: SortKey) => void;
   mode: "light" | "dark";
   onToggleMode: () => void;
-  onShowProgress: () => void;
-  onLogout: () => void;
   onCreateFolder: () => void;
   transferCount: number;
   transferPercent: number;
   transferType: "upload" | "download";
-  nickname: string;
-  onRenameNickname: () => void;
-  onCleanup: () => void;
-  onOpenShares: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<null | HTMLElement>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
 
   return (
-    <Toolbar
-      disableGutters
+    <Box
       data-fd="toolbar"
       sx={{
-        gap: { xs: 0.4, sm: 0.75 },
-        rowGap: { xs: 0.4, sm: 0.75 },
-        margin: 0,
-        padding: { xs: "4px 8px", sm: "7px 11px" },
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: { xs: 0.25, sm: 0.4 },
+        flexShrink: 0,
         "& .MuiIconButton-root": {
-          padding: { xs: "5px", sm: "7px" },
+          padding: { xs: "5px", sm: "6px" },
           borderRadius: "10px",
         },
-        "& .MuiSvgIcon-root": { fontSize: { xs: 19, sm: 21 } },
-        minHeight: "auto",
-        flexWrap: { xs: "wrap", sm: "nowrap" },
-        animation: "fdToolbarIn 1s cubic-bezier(.16,.9,.3,1) .22s both",
-        backgroundColor: "transparent",
+        "& .MuiSvgIcon-root": { fontSize: { xs: 19, sm: 20 } },
       }}
     >
-      {/* 品牌只留字标，不加图形，占位最省 */}
-      <Typography
-        sx={{
-          flexShrink: 0,
-          flexGrow: { xs: 1, sm: 0 },
-          whiteSpace: "nowrap",
-          color: (theme) =>
-            theme.palette.mode === "dark" ? "#c9c6ff" : "#5b5bd6",
-          fontSize: { xs: 13, sm: 15 },
-          fontWeight: 800,
-          letterSpacing: "0.2px",
-          marginRight: { xs: 0.25, sm: 0.75 },
-        }}
-      >
-        Flare Drive
-      </Typography>
-
-      <Box
-        sx={{
-          display: { xs: searchOpen ? "flex" : "none", sm: "flex" },
-          alignItems: "center",
-          gap: 1,
-          flexGrow: 1,
-          order: { xs: 3, sm: 0 },
-          flexBasis: { xs: "100%", sm: "auto" },
-          minWidth: 0,
-          padding: { xs: "2px 12px", sm: "3px 14px" },
-          height: { xs: 36, sm: 36 },
-          borderRadius: 999,
-          backgroundColor: (theme) =>
-            theme.palette.mode === "dark"
-              ? "rgba(12,15,28,0.65)"
-              : "rgba(255,255,255,0.92)",
-          border: "1px solid",
-          borderColor: "divider",
-          "&:focus-within": {
-            borderColor: "rgba(99,102,241,0.55)",
-            boxShadow: "0 0 0 4px rgba(99,102,241,0.13)",
-          },
-        }}
-      >
-        <SearchIcon fontSize="small" sx={{ color: "text.secondary" }} />
-        <InputBase
-          fullWidth
-          autoFocus={searchOpen}
-          placeholder="搜索文件或文件夹…"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          sx={{ fontSize: 13.5 }}
-        />
-      </Box>
+      {showSearch && (
+        <Tooltip title={searchOpen ? "关闭搜索" : "搜索"}>
+          <IconButton
+            aria-label="搜索"
+            onClick={() => onSearchOpenChange(!searchOpen)}
+            sx={
+              searchOpen
+                ? {
+                    color: "primary.main",
+                    backgroundColor: "rgba(99,102,241,0.14)",
+                  }
+                : undefined
+            }
+          >
+            {searchOpen ? <CloseIcon /> : <SearchIcon />}
+          </IconButton>
+        </Tooltip>
+      )}
 
       <Tooltip title="新建文件夹">
         <IconButton onClick={onCreateFolder} aria-label="新建文件夹">
           <CreateNewFolderIcon />
         </IconButton>
       </Tooltip>
-
-      {/* 手机上搜索收成一个图标，点开才展开输入框，省下一整行高度 */}
-      <IconButton
-        aria-label="搜索"
-        onClick={() => setSearchOpen((open) => !open)}
-        sx={{ display: { xs: "inline-flex", sm: "none" } }}
-      >
-        {searchOpen ? <CloseIcon /> : <SearchIcon />}
-      </IconButton>
 
       <Tooltip title={view === "grid" ? "切换为列表" : "切换为卡片"}>
         <IconButton
@@ -211,15 +150,15 @@ function Header({
         </IconButton>
       </Tooltip>
 
-      {/* 上传 / 下载入口常驻工具栏，不再藏进“更多” */}
+      {/* 上传 / 下载入口常驻，手机上只留图标 */}
       <ButtonBase
-        onClick={onShowProgress}
+        onClick={() => window.dispatchEvent(new Event("flaredrive:show-progress"))}
         aria-label="传输进度"
         sx={{
           display: "flex",
           alignItems: "center",
-          gap: 0.75,
-          padding: { xs: "4px 8px 4px 6px", sm: "6px 12px 6px 10px" },
+          gap: 0.6,
+          padding: { xs: "4px 7px 4px 5px", sm: "5px 11px 5px 9px" },
           borderRadius: 999,
           flexShrink: 0,
           border: "1px solid",
@@ -246,15 +185,15 @@ function Header({
           sx={{ "& .MuiBadge-badge": { fontSize: 10, height: 16, minWidth: 16 } }}
         >
           {transferType === "download" ? (
-            <CloudDownloadIcon sx={{ fontSize: 20, color: "primary.main" }} />
+            <CloudDownloadIcon sx={{ fontSize: 19, color: "primary.main" }} />
           ) : (
-            <CloudUploadIcon sx={{ fontSize: 20, color: "primary.main" }} />
+            <CloudUploadIcon sx={{ fontSize: 19, color: "primary.main" }} />
           )}
         </Badge>
         <Typography
           sx={{
             display: { xs: "none", sm: "block" },
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: 600,
             whiteSpace: "nowrap",
             fontVariantNumeric: "tabular-nums",
@@ -263,16 +202,6 @@ function Header({
           {transferCount > 0 ? `${transferPercent.toFixed(0)}%` : "传输"}
         </Typography>
       </ButtonBase>
-
-      {/* 账号 / 设置都收在「···」里，不再单独占一个头像位 */}
-      <Tooltip title={nickname ? `${nickname} · 更多` : "更多"}>
-        <IconButton
-          aria-label="更多"
-          onClick={(e) => setMoreAnchor(e.currentTarget)}
-        >
-          <MoreHorizIcon />
-        </IconButton>
-      </Tooltip>
 
       <Menu
         anchorEl={sortAnchor}
@@ -299,112 +228,8 @@ function Header({
           </MenuItem>
         ))}
       </Menu>
-
-      <Menu
-        anchorEl={moreAnchor}
-        open={Boolean(moreAnchor)}
-        onClose={() => setMoreAnchor(null)}
-        MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
-      >
-        <Box
-          sx={{
-            display: { xs: "block", sm: "none" },
-            padding: "6px 16px 2px",
-            fontSize: 11.5,
-            fontWeight: 700,
-            color: "text.secondary",
-          }}
-        >
-          排序方式
-        </Box>
-        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-          <MenuItem
-            key={key}
-            selected={key === sort}
-            sx={{ display: { xs: "flex", sm: "none" } }}
-            onClick={() => {
-              onSortChange(key);
-              setMoreAnchor(null);
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: "26px !important" }}>
-              {key === sort ? (
-                <CheckIcon fontSize="small" />
-              ) : (
-                <SwapVertIcon fontSize="small" />
-              )}
-            </ListItemIcon>
-            {SORT_LABELS[key]}
-          </MenuItem>
-        ))}
-        <MenuItem
-          sx={{ display: { xs: "flex", sm: "none" } }}
-          onClick={() => {
-            setMoreAnchor(null);
-            onToggleMode();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: "26px !important" }}>
-            {mode === "dark" ? (
-              <LightModeIcon fontSize="small" />
-            ) : (
-              <DarkModeIcon fontSize="small" />
-            )}
-          </ListItemIcon>
-          {mode === "dark" ? "切换到浅色" : "切换到深色"}
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setMoreAnchor(null);
-            onRenameNickname();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: "26px !important" }}>
-            <PersonIcon fontSize="small" />
-          </ListItemIcon>
-          修改昵称
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setMoreAnchor(null);
-            onOpenShares();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: "26px !important" }}>
-            <ShareOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-          我分享的链接
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setMoreAnchor(null);
-            onCleanup();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: "26px !important" }}>
-            <CleaningServicesIcon fontSize="small" />
-          </ListItemIcon>
-          清理残留分片
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setMoreAnchor(null);
-            onLogout();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: "26px !important" }}>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          切换账号
-        </MenuItem>
-      </Menu>
-    </Toolbar>
+    </Box>
   );
 }
 
 export default Header;
-
-
-
-
-

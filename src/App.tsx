@@ -1,8 +1,19 @@
 import { ThemeProvider } from "@mui/material/styles";
-import { CssBaseline, GlobalStyles, Snackbar, Stack, Box } from "@mui/material";
+import {
+  CssBaseline,
+  GlobalStyles,
+  Snackbar,
+  Stack,
+  Box,
+  IconButton,
+  Menu,
+  Tooltip,
+} from "@mui/material";
+import { MoreHoriz as MoreHorizIcon } from "@mui/icons-material";
 import React, { useEffect, useMemo, useState } from "react";
 
-import Header, { SortKey, ViewMode } from "./Header";
+import { SortKey, ViewMode } from "./Header";
+import AccountMenuItems from "./AccountMenu";
 import LoginDialog from "./LoginDialog";
 import Main from "./Main";
 import ProgressDialog from "./ProgressDialog";
@@ -69,6 +80,7 @@ function Workspace({
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
+  const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
   const tasks = useTransferQueue();
   const { count, percent, active } = summarize(tasks);
   const transferType =
@@ -97,65 +109,109 @@ function Workspace({
         boxSizing: "border-box",
       }}
     >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "flex-start",
-        }}
-      >
-        <GreetingBar nickname={nickname} weather={weather} bucket={bucket} />
-      </Box>
-
-      {/* 顶栏：品牌 + 搜索 + 操作收在一张卡里，滚动时吸顶 */}
+      {/* 第一行：问候本身就是按钮（点开＝存储 + 账号菜单），右上角只留「···」 */}
       <Box
         data-fd="topbar"
         sx={{
-          position: "sticky",
-          top: { xs: 6, sm: 10 },
-          zIndex: 10,
-          margin: { xs: "6px 10px 0", sm: "8px 18px 0" },
-          borderRadius: { xs: "18px", sm: "20px" },
-          backgroundColor: (theme) =>
-            theme.palette.mode === "dark"
-              ? "rgba(24,27,45,0.74)"
-              : "rgba(255,255,255,0.74)",
-          border: "1px solid",
-          borderColor: (theme) =>
-            theme.palette.mode === "dark"
-              ? "rgba(255,255,255,0.08)"
-              : "rgba(255,255,255,0.9)",
-          boxShadow: "0 20px 45px -34px rgba(18,22,45,0.6)",
-          backdropFilter: "blur(18px) saturate(160%)",
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 1,
         }}
       >
-        <Header
-          search={search}
-          onSearchChange={setSearch}
-          view={view}
-          onViewChange={setView}
-          sort={sort}
-          onSortChange={setSort}
+        <GreetingBar
+          nickname={nickname}
+          weather={weather}
+          bucket={bucket}
           mode={mode}
           onToggleMode={onToggleMode}
-          onShowProgress={() => setShowProgressDialog(true)}
-          onLogout={onLogout}
-          onCreateFolder={() =>
-            window.dispatchEvent(new Event("flaredrive:create-folder"))
-          }
-          transferCount={count}
-          transferPercent={percent}
-          transferType={transferType}
-          nickname={nickname}
+          sort={sort}
+          onSortChange={setSort}
           onRenameNickname={onRenameNickname}
-          onCleanup={() => setShowCleanup(true)}
           onOpenShares={() =>
             window.dispatchEvent(new Event("flaredrive:open-shares"))
           }
+          onCleanup={() => setShowCleanup(true)}
+          onLogout={onLogout}
+          onOpenStorage={() =>
+            window.dispatchEvent(
+              new CustomEvent("flaredrive:section", { detail: "storage" })
+            )
+          }
         />
+
+        <Tooltip title={nickname ? `${nickname} · 更多` : "更多"}>
+          <IconButton
+            aria-label="更多"
+            onClick={(e) => setMoreAnchor(e.currentTarget)}
+            sx={{
+              flexShrink: 0,
+              margin: { xs: "10px 6px 0 0", sm: "14px 12px 0 0" },
+              padding: { xs: "6px", sm: "7px" },
+              borderRadius: "12px",
+              color: "text.secondary",
+              backgroundColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(22,25,42,0.6)"
+                  : "rgba(255,255,255,0.66)",
+              border: "1px solid",
+              borderColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.07)"
+                  : "rgba(255,255,255,0.9)",
+              backdropFilter: "blur(14px)",
+              "& svg": { fontSize: { xs: 20, sm: 22 } },
+            }}
+          >
+            <MoreHorizIcon />
+          </IconButton>
+        </Tooltip>
+
+        <Menu
+          anchorEl={moreAnchor}
+          open={Boolean(moreAnchor)}
+          onClose={() => setMoreAnchor(null)}
+          MenuListProps={{ sx: { paddingTop: "4px", paddingBottom: "4px" } }}
+        >
+          <AccountMenuItems
+            close={() => setMoreAnchor(null)}
+            mode={mode}
+            onToggleMode={onToggleMode}
+            sort={sort}
+            onSortChange={setSort}
+            onRenameNickname={onRenameNickname}
+            onOpenShares={() =>
+              window.dispatchEvent(new Event("flaredrive:open-shares"))
+            }
+            onCleanup={() => setShowCleanup(true)}
+            onLogout={onLogout}
+            onOpenStorage={() =>
+              window.dispatchEvent(
+                new CustomEvent("flaredrive:section", { detail: "storage" })
+              )
+            }
+            showCompactSort
+          />
+        </Menu>
       </Box>
       <TransferStrip onOpen={() => setShowProgressDialog(true)} />
-      <Main search={search} view={view} sort={sort} onSortChange={setSort} onError={onError} />
+      <Main
+        search={search}
+        onSearchChange={setSearch}
+        view={view}
+        onViewChange={setView}
+        sort={sort}
+        onSortChange={setSort}
+        mode={mode}
+        onToggleMode={onToggleMode}
+        onCreateFolder={() =>
+          window.dispatchEvent(new Event("flaredrive:create-folder"))
+        }
+        transferCount={count}
+        transferPercent={percent}
+        transferType={transferType}
+        onError={onError}
+      />
       <ProgressDialog
         open={showProgressDialog}
         onClose={() => setShowProgressDialog(false)}

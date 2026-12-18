@@ -215,6 +215,7 @@ function FileGrid({
   selectedKeys,
   onToggleSelect,
   onDetails,
+  onLongPress,
 }: {
   files: FileItem[];
   view: "grid" | "list";
@@ -234,6 +235,8 @@ function FileGrid({
   selectedKeys?: Set<string>;
   onToggleSelect?: (file: FileItem) => void;
   onDetails?: (file: FileItem) => void;
+  /** 长按卡片：进入选择模式（替代常驻的「选择」按钮） */
+  onLongPress?: (file: FileItem) => void;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [menuFile, setMenuFile] = useState<FileItem | null>(null);
@@ -261,6 +264,10 @@ function FileGrid({
     y: number;
     pointerId: number;
     timer: number | null;
+    /** 手指长按满 0.3 秒后，滑动才算拖动，否则滑动就是滚页面 */
+    armed: boolean;
+    /** 长按进入选择模式的计时器 */
+    longTimer: number | null;
   } | null>(null);
   const suppressClickRef = useRef(false);
   const highlightedDirRef = useRef<HTMLElement | null>(null);
@@ -308,6 +315,7 @@ function FileGrid({
     const reset = () => {
       const pending = pendingRef.current;
       if (pending?.timer) window.clearTimeout(pending.timer);
+      if (pending?.longTimer) window.clearTimeout(pending.longTimer);
       pendingRef.current = null;
       dragRef.current = null;
       setDrag(null);
@@ -327,12 +335,16 @@ function FileGrid({
             window.clearTimeout(pending.timer);
             pending.timer = null;
           }
-          if (event.pointerType === "mouse") {
+          if (pending.longTimer) {
+            window.clearTimeout(pending.longTimer);
+            pending.longTimer = null;
+          }
+          if (event.pointerType === "mouse" || pending.armed) {
             suppressClickRef.current = true;
             pendingRef.current = null;
             beginDrag(pending.key, event.clientX, event.clientY);
           } else {
-            // 手指滑动＝滚动页面，不启动拖动
+            // 手指还没按满 0.3 秒就滑动＝滚页面，不启动拖动
             pendingRef.current = null;
           }
         }
@@ -348,6 +360,7 @@ function FileGrid({
       const current = dragRef.current;
       const pending = pendingRef.current;
       if (pending?.timer) window.clearTimeout(pending.timer);
+      if (pending?.longTimer) window.clearTimeout(pending.longTimer);
       pendingRef.current = null;
       document.body.classList.remove("fd-pointer-drag");
       if (!current) {
@@ -518,28 +531,37 @@ function FileGrid({
             onPointerDown: (event: React.PointerEvent) => {
               if (selectable) return; // 选择模式下不触发拖动
               if (event.pointerType === "mouse" && event.button !== 0) return;
+              const stale = pendingRef.current;
+              if (stale?.timer) window.clearTimeout(stale.timer);
+              if (stale?.longTimer) window.clearTimeout(stale.longTimer);
               suppressClickRef.current = false;
+              const isMouse = event.pointerType === "mouse";
               pendingRef.current = {
                 key: file.key,
                 x: event.clientX,
                 y: event.clientY,
                 pointerId: event.pointerId,
-                timer:
-                  event.pointerType === "mouse"
-                    ? null
-                    : window.setTimeout(() => {
-                        const pending = pendingRef.current;
-                        if (!pending) return;
-                        suppressClickRef.current = true;
-                        document.body.classList.add("fd-pointer-drag");
-                        setDrag({
-                          key: pending.key,
-                          x: pending.x,
-                          y: pending.y,
-                          overKey: null,
-                          overDir: null,
-                        });
-                      }, 320),
+                armed: isMouse,
+                timer: isMouse
+                  ? null
+                  : window.setTimeout(() => {
+                      const pending = pendingRef.current;
+                      if (pending) pending.armed = true;
+                    }, 300),
+                // 长按不动 → 直接进入选择模式，取代原来常驻的「选择」按钮
+                longTimer: onLongPress
+                  ? window.setTimeout(() => {
+                      const pending = pendingRef.current;
+                      if (!pending) return;
+                      if (pending.timer) {
+                        window.clearTimeout(pending.timer);
+                        pending.timer = null;
+                      }
+                      pendingRef.current = null;
+                      suppressClickRef.current = true;
+                      onLongPress(file);
+                    }, isMouse ? 520 : 620)
+                  : null,
               };
             },
             onClick: () => {

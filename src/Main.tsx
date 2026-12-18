@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  InputBase,
   Link,
   Tooltip,
   Typography,
@@ -25,6 +26,7 @@ import {
   Home as HomeIcon,
   NoteAdd as NoteAddIcon,
   OfflineBolt as SelectAllIcon,
+  Search as SearchIcon,
 } from "@mui/icons-material";
 
 import FileGrid, {
@@ -82,6 +84,7 @@ import {
   useTransferQueue,
   useUploadEnqueue,
 } from "./app/transferQueue";
+import FileTools from "./Header";
 import type { SortKey, ViewMode } from "./Header";
 
 function PathBreadcrumb({
@@ -254,18 +257,35 @@ function Pane({
 
 function Main({
   search,
+  onSearchChange,
   view,
+  onViewChange,
   sort,
   onSortChange,
+  mode,
+  onToggleMode,
+  onCreateFolder,
+  transferCount,
+  transferPercent,
+  transferType,
   onError,
 }: {
   search: string;
+  onSearchChange: (value: string) => void;
   view: ViewMode;
+  onViewChange: (value: ViewMode) => void;
   sort: SortKey;
   onSortChange: (sort: SortKey) => void;
+  mode: "light" | "dark";
+  onToggleMode: () => void;
+  onCreateFolder: () => void;
+  transferCount: number;
+  transferPercent: number;
+  transferType: "upload" | "download";
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(false);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1305,18 +1325,21 @@ function Main({
         />
       </Box>
 
-      {section === "files" && (
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.75,
-            marginBottom: "10px",
-          }}
-        >
+      {/* 路径行：左边是路径（或搜索框），右边是所有文件操作，一行装下 */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: { xs: 0.4, sm: 0.75 },
+          margin: "0 2px 8px",
+          marginTop: { xs: "6px", sm: 0 },
+        }}
+      >
+        {section === "files" && (
           <Box
             sx={{
               minWidth: 0,
+              flexGrow: 1,
               flexShrink: 1,
               overflowX: "auto",
               overflowY: "hidden",
@@ -1324,40 +1347,74 @@ function Main({
               "&::-webkit-scrollbar": { display: "none" },
             }}
           >
-            <PathBreadcrumb
-              path={cwd}
-              onCwdChange={navigate}
-              onBack={goUp}
-              onDropFile={handleDropOnBreadcrumb}
-            />
+            {searchOpen ? (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.75,
+                  height: { xs: 30, sm: 32 },
+                  padding: "0 11px",
+                  borderRadius: 999,
+                  backgroundColor: (theme) =>
+                    theme.palette.mode === "dark"
+                      ? "rgba(12,15,28,0.7)"
+                      : "rgba(255,255,255,0.94)",
+                  border: "1px solid",
+                  borderColor: "rgba(99,102,241,0.45)",
+                  boxShadow: "0 0 0 3px rgba(99,102,241,0.1)",
+                }}
+              >
+                <SearchIcon
+                  sx={{ fontSize: 17, color: "text.secondary", flexShrink: 0 }}
+                />
+                <InputBase
+                  autoFocus
+                  fullWidth
+                  placeholder="搜索文件或文件夹…"
+                  value={search}
+                  onChange={(event) => onSearchChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      onSearchChange("");
+                      setSearchOpen(false);
+                    }
+                  }}
+                  sx={{ fontSize: { xs: 12.5, sm: 13 } }}
+                />
+              </Box>
+            ) : (
+              <PathBreadcrumb
+                path={cwd}
+                onCwdChange={navigate}
+                onBack={goUp}
+                onDropFile={handleDropOnBreadcrumb}
+              />
+            )}
           </Box>
-          <ButtonBase
-            onClick={() => {
-              if (selecting) exitSelecting();
-              else setSelecting(true);
-            }}
-            sx={{
-              flexShrink: 0,
-              marginLeft: "auto",
-              padding: { xs: "4px 10px", sm: "5px 12px" },
-              borderRadius: 999,
-              fontSize: { xs: 11.5, sm: 12.5 },
-              fontWeight: 600,
-              color: selecting ? "#fff" : "primary.main",
-              background: selecting
-                ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
-                : "rgba(99,102,241,0.12)",
-              border: "1px solid",
-              borderColor: selecting
-                ? "transparent"
-                : "rgba(99,102,241,0.32)",
-              transition: "background .3s, color .3s",
-            }}
-          >
-            {selecting ? "完成" : "选择"}
-          </ButtonBase>
-        </Box>
-      )}
+        )}
+
+        {section !== "files" && <Box sx={{ flexGrow: 1 }} />}
+
+        <FileTools
+          searchOpen={searchOpen}
+          onSearchOpenChange={(next) => {
+            setSearchOpen(next);
+            if (!next) onSearchChange("");
+          }}
+          showSearch={section === "files"}
+          view={view}
+          onViewChange={onViewChange}
+          sort={sort}
+          onSortChange={onSortChange}
+          mode={mode}
+          onToggleMode={onToggleMode}
+          onCreateFolder={onCreateFolder}
+          transferCount={transferCount}
+          transferPercent={transferPercent}
+          transferType={transferType}
+        />
+      </Box>
 
       <Box
         ref={scrollRef}
@@ -1433,26 +1490,55 @@ function Main({
             ) : (
             <>
             {!loading && visibleFiles.length > 0 && (
-              <Typography
-                data-fd="summary"
+              <Box
                 sx={{
-                  display: "block",
-                  fontSize: 11.5,
-                  color: "text.secondary",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
                   margin: "0 6px 8px",
                   animation: "fdLineIn .5s ease-out both",
                 }}
               >
-                {visibleFiles.filter((file) => isDirectory(file)).length} 个文件夹
-                {" · "}
-                {visibleFiles.filter((file) => !isDirectory(file)).length} 个文件
-                {(() => {
-                  const total = visibleFiles
-                    .filter((file) => !isDirectory(file))
-                    .reduce((sum, file) => sum + (file.size ?? 0), 0);
-                  return total > 0 ? ` · 共 ${humanReadableSize(total)}` : "";
-                })()}
-              </Typography>
+                <Typography
+                  data-fd="summary"
+                  sx={{
+                    display: "block",
+                    fontSize: 11.5,
+                    color: "text.secondary",
+                    minWidth: 0,
+                    flexGrow: 1,
+                  }}
+                >
+                  {visibleFiles.filter((file) => isDirectory(file)).length} 个文件夹
+                  {" · "}
+                  {visibleFiles.filter((file) => !isDirectory(file)).length} 个文件
+                  {(() => {
+                    const total = visibleFiles
+                      .filter((file) => !isDirectory(file))
+                      .reduce((sum, file) => sum + (file.size ?? 0), 0);
+                    return total > 0 ? ` · 共 ${humanReadableSize(total)}` : "";
+                  })()}
+                </Typography>
+                {/* 长按文件才会进选择模式，这一颗就是退出开关 */}
+                {selecting && (
+                  <ButtonBase
+                    onClick={exitSelecting}
+                    sx={{
+                      flexShrink: 0,
+                      padding: { xs: "3px 9px", sm: "3px 11px" },
+                      borderRadius: 999,
+                      fontSize: { xs: 11, sm: 11.5 },
+                      fontWeight: 700,
+                      color: "#fff",
+                      background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+                      boxShadow: "0 10px 20px -14px rgba(99,102,241,0.9)",
+                      animation: "fdLineIn .3s ease-out both",
+                    }}
+                  >
+                    完成
+                  </ButtonBase>
+                )}
+              </Box>
             )}
             {sort === "custom" && !loading && (
               <Typography
@@ -1473,6 +1559,11 @@ function Main({
                 onToggleStar={handleToggleStar}
                 selectable={selecting}
                 selectedKeys={new Set(selected)}
+                onLongPress={(file) => {
+                  if (selecting) return;
+                  setSelecting(true);
+                  setSelected([file.key]);
+                }}
                 onToggleSelect={(file) =>
                   setSelected((prev) =>
                     prev.includes(file.key)
