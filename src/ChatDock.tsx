@@ -9,9 +9,11 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import {
   ChatBubbleOutlineRounded as ChatIcon,
+  CloseRounded as CloseIcon,
   DeleteOutlineRounded as TrashIcon,
   EditRounded as EditIcon,
   SendRounded as SendIcon,
@@ -51,6 +53,15 @@ const ANIM = {
   "@keyframes fdChatFade": {
     "0%": { opacity: 0 },
     "100%": { opacity: 1 },
+  },
+  /* 手机端：从屏幕底下顶上来的半屏抽屉 */
+  "@keyframes fdSheetUp": {
+    "0%": { opacity: 0.6, transform: "translateY(100%)" },
+    "100%": { opacity: 1, transform: "none" },
+  },
+  "@keyframes fdSheetDown": {
+    "0%": { opacity: 1, transform: "none" },
+    "100%": { opacity: 0.4, transform: "translateY(100%)" },
   },
 };
 
@@ -371,13 +382,24 @@ export default function ChatDock({
 
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
-  const mobile = vw < 600;
+  /* 手机：聊天改成从底部顶上来的半屏抽屉，拇指够得到 */
+  const mobile = useMediaQuery("(max-width:899.95px)");
   const edge = mobile ? 10 : 18;
   const triggerTop = mobile ? 8 : 12;
   const triggerH = mobile ? 36 : 42;
   const panelW = mobile ? vw - 20 : Math.min(panelSize.w, vw - 40);
   const panelTop = triggerTop + triggerH + 10;
   const panelMaxH = Math.max(220, Math.min(panelSize.h, vh - panelTop - 18));
+
+  /* 抽屉拉开时别让后面的文件列表跟着滚 */
+  useEffect(() => {
+    if (!open || column || !mobile) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open, column, mobile]);
 
   return (
     <>
@@ -456,7 +478,10 @@ export default function ChatDock({
               position: "fixed",
               inset: 0,
               zIndex: 1240,
-              backgroundColor: "rgba(10,12,24,0.12)",
+              backgroundColor: mobile
+                ? "rgba(10,12,24,0.34)"
+                : "rgba(10,12,24,0.12)",
+              backdropFilter: mobile ? "blur(2px)" : "none",
               animation: "fdChatFade .18s ease-out both",
               ...ANIM,
             }}
@@ -484,6 +509,36 @@ export default function ChatDock({
                         : "rgba(255,255,255,0.9)",
                     boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
                     backdropFilter: "blur(18px) saturate(160%)",
+                  }
+                : mobile
+                ? {
+                    position: "fixed",
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 1250,
+                    display: "flex",
+                    flexDirection: "column",
+                    height: "66vh",
+                    maxHeight: "min(620px, calc(100dvh - 56px))",
+                    borderRadius: "22px 22px 0 0",
+                    overflow: "hidden",
+                    paddingBottom: "env(safe-area-inset-bottom)",
+                    backgroundColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(22,25,42,0.98)"
+                        : "rgba(255,255,255,0.99)",
+                    borderTop: "1px solid",
+                    borderColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(255,255,255,0.09)"
+                        : "rgba(99,102,241,0.14)",
+                    boxShadow: "0 -26px 60px -34px rgba(18,22,45,0.8)",
+                    backdropFilter: "blur(24px) saturate(160%)",
+                    ...ANIM,
+                    animation: closing
+                      ? "fdSheetDown .22s cubic-bezier(.4,0,1,1) both"
+                      : "fdSheetUp .3s cubic-bezier(.16,.9,.3,1) both",
                   }
                 : {
                     position: "fixed",
@@ -515,6 +570,28 @@ export default function ChatDock({
                   }
             }
           >
+            {mobile && !column && (
+              <Box
+                sx={{
+                  flexShrink: 0,
+                  display: "flex",
+                  justifyContent: "center",
+                  padding: "7px 0 1px",
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 38,
+                    height: 4,
+                    borderRadius: 999,
+                    backgroundColor: (theme) =>
+                      theme.palette.mode === "dark"
+                        ? "rgba(255,255,255,0.2)"
+                        : "rgba(18,22,45,0.14)",
+                  }}
+                />
+              </Box>
+            )}
             <Box
               sx={{
                 display: "flex",
@@ -606,6 +683,16 @@ export default function ChatDock({
                   <TrashIcon sx={{ fontSize: 16 }} />
                 </IconButton>
               </Tooltip>
+              {mobile && !column && (
+                <IconButton
+                  size="small"
+                  onClick={close}
+                  aria-label="收起聊天"
+                  sx={{ color: "text.secondary", width: 30, height: 30 }}
+                >
+                  <CloseIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              )}
             </Box>
 
             <Box
@@ -682,7 +769,8 @@ export default function ChatDock({
                   resize: "none",
                   maxHeight: 96,
                   padding: "8px 10px",
-                  fontSize: 13,
+                  /* 手机上小于 16px 会被 iOS 自动放大整页 */
+                  fontSize: mobile ? 16 : 13,
                   fontFamily: "inherit",
                   lineHeight: 1.5,
                   color: "text.primary",

@@ -267,7 +267,10 @@ export function AccountHubBody({
           overscrollBehavior: "contain",
           padding: compact
             ? "2px 10px 12px"
-            : { xs: "4px 14px 18px", sm: "4px 20px 20px" },
+            : {
+                xs: "4px 14px calc(18px + env(safe-area-inset-bottom))",
+                sm: "4px 20px 20px",
+              },
           scrollbarWidth: "thin",
         }}
       >
@@ -388,6 +391,28 @@ export default function AccountHub({
         },
       }}
     >
+      {/* 手机上是从底下顶上来的面板，加一道拖手好认 */}
+      <Box
+        sx={{
+          display: { xs: "flex", sm: "none" },
+          justifyContent: "center",
+          padding: "8px 0 0",
+          flexShrink: 0,
+        }}
+      >
+        <Box
+          sx={{
+            width: 38,
+            height: 4,
+            borderRadius: 999,
+            backgroundColor: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(255,255,255,0.2)"
+                : "rgba(18,22,45,0.14)",
+          }}
+        />
+      </Box>
+
       {/* 头部：问候 + 关闭 */}
       <Box
         sx={{
