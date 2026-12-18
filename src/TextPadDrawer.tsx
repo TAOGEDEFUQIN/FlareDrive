@@ -1,15 +1,8 @@
 // TextPadDrawer.tsx
-import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Drawer,
-  TextField,
-  Typography,
-  IconButton,
-} from "@mui/material";
+import React from "react";
+import { Box, Drawer, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { useUploadEnqueue } from "./app/transferQueue";
+import NotePadBody from "./NotePad";
 
 interface TextPadDrawerProps {
   open: boolean;
@@ -18,65 +11,29 @@ interface TextPadDrawerProps {
   onUpload: () => void;
 }
 
-const TextPadDrawer: React.FC<TextPadDrawerProps> = ({
-  open,
-  setOpen,
-  cwd,
-  onUpload,
-}) => {
-  const [noteText, setNoteText] = useState("");
-  const [noteName, setNoteName] = useState("note.txt");
-  const uploadEnqueue = useUploadEnqueue();
-
-  const handleSaveNote = () => {
-    const fileBlob = new Blob([noteText], { type: "text/plain" });
-    const file = new File([fileBlob], noteName, { type: "text/plain" });
-    uploadEnqueue({ file, basedir: cwd });
-    onUpload(); // Refresh file list after upload
-    setOpen(false); // Close drawer
-    setNoteText(""); // Reset
-    setNoteName("note.txt");
-  };
-
-  return (
-    <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
-      <Box sx={{ width: 400, padding: 2, display: "flex", flexDirection: "column", height: "100%" }}>
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
-          <Typography variant="h6">TextPad</Typography>
-          <IconButton onClick={() => setOpen(false)}>
-            <CloseIcon />
-          </IconButton>
-        </Box>
-
-        <TextField
-          label="File Name"
-          value={noteName}
-          onChange={(e) => setNoteName(e.target.value)}
-          fullWidth
-          sx={{ mb: 2 }}
-        />
-
-        <TextField
-          label="Write your note..."
-          multiline
-          rows={15}
-          variant="outlined"
-          value={noteText}
-          onChange={(e) => setNoteText(e.target.value)}
-          fullWidth
-        />
-
-        <Button
-          variant="contained"
-          sx={{ mt: 2 }}
-          onClick={handleSaveNote}
-          disabled={!noteText.trim()}
-        >
-          Save & Upload Note
-        </Button>
+const TextPadDrawer: React.FC<TextPadDrawerProps> = ({ open, setOpen, cwd, onUpload }) => (
+  <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
+    <Box
+      sx={{
+        width: { xs: "86vw", sm: 400 },
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        background: "linear-gradient(180deg,#20233a,#161828)",
+        color: "#fff",
+      }}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 2, pt: 1.5 }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>记事本</Typography>
+        <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: "rgba(255,255,255,0.7)" }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
       </Box>
-    </Drawer>
-  );
-};
+      <Box sx={{ flexGrow: 1, minHeight: 0, display: "flex" }}>
+        <NotePadBody cwd={cwd} onUpload={onUpload} onSaved={() => setOpen(false)} />
+      </Box>
+    </Box>
+  </Drawer>
+);
 
 export default TextPadDrawer;

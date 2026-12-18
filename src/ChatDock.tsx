@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   Box,
@@ -17,6 +24,7 @@ import {
   DeleteOutlineRounded as TrashIcon,
   EditRounded as EditIcon,
   SendRounded as SendIcon,
+  StickyNote2Outlined as NoteIcon,
 } from "@mui/icons-material";
 
 import {
@@ -35,6 +43,9 @@ import {
   sendChat,
   writeSeen,
 } from "./app/chat";
+import { getCwd, subscribeCwd } from "./app/cwd";
+import { RailHandle, RailTab } from "./RailHandles";
+import NotePadBody from "./NotePad";
 
 const ANIM = {
   /* 右上角的下拉：从图标底下抽出来 */
@@ -183,10 +194,15 @@ function Bubble({
 export default function ChatDock({
   nickname,
   mode = "dock",
+  bodyOpen = true,
+  onToggleBody,
 }: {
   nickname: string;
   /** column：宽屏右侧那一栏常驻；dock：右上角图标点开的下拉 */
   mode?: "dock" | "column";
+  /** 只有 column 用：下方聊天卡是否展开（顶部那张头卡常驻） */
+  bodyOpen?: boolean;
+  onToggleBody?: () => void;
 }) {
   const column = mode === "column";
   const [open, setOpen] = useState(false);
@@ -204,6 +220,25 @@ export default function ChatDock({
   const [aliasOpen, setAliasOpen] = useState(false);
   const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
+  /* 宽屏右栏里：聊天 / 记事本 两个页签 */
+  const [tab, setTab] = useState<"chat" | "note">(() => {
+    try {
+      return localStorage.getItem("flaredrive.rail.tab") === "note"
+        ? "note"
+        : "chat";
+    } catch {
+      return "chat";
+    }
+  });
+  const switchTab = (next: "chat" | "note") => {
+    setTab(next);
+    try {
+      localStorage.setItem("flaredrive.rail.tab", next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const cwd = useSyncExternalStore(subscribeCwd, getCwd, () => "");
 
   /* 右上角图标固定，面板从它底下往下展开；电脑端可拖左下角改大小 */
   const [panelSize, setPanelSize] = useState(() => {
@@ -315,12 +350,13 @@ export default function ChatDock({
   /* 面板打开或来新消息时更新已读位置 */
   useEffect(() => {
     if (!open && !column) return;
+    if (column && tab !== "chat") return;
     const latest = messages.reduce((max, msg) => Math.max(max, msg.at), 0);
     if (latest > seenAt) {
       writeSeen(latest);
       setSeenAt(latest);
     }
-  }, [open, column, messages, seenAt]);
+  }, [open, column, tab, messages, seenAt]);
 
   const close = useCallback(() => {
     setClosing(true);
@@ -401,9 +437,502 @@ export default function ChatDock({
     };
   }, [open, column, mobile]);
 
+  const glassCard = {
+    backgroundColor: (theme: { palette: { mode: string } }) =>
+      theme.palette.mode === "dark"
+        ? "rgba(20,23,40,0.74)"
+        : "rgba(255,255,255,0.74)",
+    border: "1px solid",
+    borderColor: (theme: { palette: { mode: string } }) =>
+      theme.palette.mode === "dark"
+        ? "rgba(255,255,255,0.07)"
+        : "rgba(255,255,255,0.9)",
+    boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
+    backdropFilter: "blur(18px) saturate(160%)",
+  };
+
+  /* 头卡里的内容：dock 下拉和宽屏右栏的头卡共用一份 */
+  const headerNode = (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 0.5,
+        padding: "10px 10px 8px 13px",
+        ...(column
+          ? {}
+          : {
+              borderBottom: "1px solid",
+              borderColor: (theme: { palette: { mode: string } }) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.07)"
+                  : "rgba(99,102,241,0.1)",
+            }),
+      }}
+    >
+      <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: "5px" }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>
+            设备聊天
+          </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: "3px",
+              padding: "1px 6px",
+              borderRadius: 999,
+              backgroundColor: live
+                ? "rgba(34,197,94,0.14)"
+                : "rgba(148,163,184,0.18)",
+            }}
+          >
+            <Box
+              sx={{
+                width: 5,
+                height: 5,
+                borderRadius: "50%",
+                backgroundColor: live ? "#22c55e" : "#94a3b8",
+              }}
+            />
+            <Typography
+              sx={{
+                fontSize: 9,
+                fontWeight: 700,
+                lineHeight: 1.5,
+                color: live ? "#16a34a" : "text.secondary",
+              }}
+            >
+              {live ? "实时" : "同步中"}
+            </Typography>
+          </Box>
+        </Box>
+        <ButtonBase
+          onClick={() => {
+            setAliasDraft(alias);
+            setAliasOpen(true);
+          }}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: "4px",
+            padding: "0 3px 0 0",
+            borderRadius: "7px",
+            color: "text.secondary",
+            "&:hover": { color: "primary.main" },
+          }}
+        >
+          <Box
+            sx={{
+              width: 7,
+              height: 7,
+              flexShrink: 0,
+              borderRadius: "50%",
+              backgroundColor: `hsl(${hueOf(device)} 78% 56%)`,
+            }}
+          />
+          <Typography sx={{ fontSize: 10.5, lineHeight: 1.3 }}>
+            本机：{alias}
+          </Typography>
+          <EditIcon sx={{ fontSize: 12 }} />
+        </ButtonBase>
+      </Box>
+      <Tooltip title="清空记录">
+        <IconButton
+          size="small"
+          onClick={handleClear}
+          sx={{ color: "text.secondary", width: 28, height: 28 }}
+        >
+          <TrashIcon sx={{ fontSize: 16 }} />
+        </IconButton>
+      </Tooltip>
+      {mobile && !column && (
+        <IconButton
+          size="small"
+          onClick={close}
+          aria-label="收起聊天"
+          sx={{ color: "text.secondary", width: 30, height: 30 }}
+        >
+          <CloseIcon sx={{ fontSize: 18 }} />
+        </IconButton>
+      )}
+    </Box>
+  );
+
+  const listNode = (
+    <Box
+      ref={listRef}
+      sx={{
+        flexGrow: 1,
+        overflowY: "auto",
+        padding: "10px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "7px",
+        minHeight: 120,
+      }}
+    >
+      {view.length === 0 ? (
+        <Typography
+          sx={{
+            margin: "auto",
+            fontSize: 11.5,
+            color: "text.secondary",
+            textAlign: "center",
+            lineHeight: 1.6,
+          }}
+        >
+          还没有消息。
+          <br />
+          在另一台设备上打开这个网页，就能互相说话了。
+        </Typography>
+      ) : (
+        view.map((message, index) => (
+          <Bubble
+            key={message.id}
+            message={message}
+            mine={message.device === device}
+            index={index}
+            showName={
+              message.device !== device &&
+              (index === 0 || view[index - 1].device !== message.device)
+            }
+          />
+        ))
+      )}
+    </Box>
+  );
+
+  const inputNode = (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "flex-end",
+        gap: 0.8,
+        padding: "8px 9px 9px",
+        borderTop: "1px solid",
+        borderColor: (theme: { palette: { mode: string } }) =>
+          theme.palette.mode === "dark"
+            ? "rgba(255,255,255,0.07)"
+            : "rgba(99,102,241,0.1)",
+      }}
+    >
+      <Box
+        component="textarea"
+        value={draft}
+        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+          setDraft(event.target.value)
+        }
+        onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            void handleSend();
+          }
+        }}
+        placeholder="说点什么…"
+        rows={1}
+        sx={{
+          flexGrow: 1,
+          resize: "none",
+          maxHeight: 96,
+          padding: "8px 10px",
+          /* 手机上小于 16px 会被 iOS 自动放大整页 */
+          fontSize: mobile ? 16 : 13,
+          fontFamily: "inherit",
+          lineHeight: 1.5,
+          color: "text.primary",
+          borderRadius: "12px",
+          border: "1px solid",
+          borderColor: (theme: { palette: { mode: string } }) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.1)"
+              : "rgba(99,102,241,0.16)",
+          backgroundColor: (theme: { palette: { mode: string } }) =>
+            theme.palette.mode === "dark"
+              ? "rgba(255,255,255,0.04)"
+              : "rgba(248,249,255,0.9)",
+          outline: "none",
+          cursor: "text",
+          "&:focus": {
+            borderColor: "rgba(139,92,246,0.55)",
+          },
+        }}
+      />
+      <ButtonBase
+        onClick={() => void handleSend()}
+        disabled={!draft.trim() || sending}
+        sx={{
+          flexShrink: 0,
+          width: 36,
+          height: 36,
+          borderRadius: "12px",
+          color: "#fff",
+          background: draft.trim()
+            ? "linear-gradient(135deg,#6366f1 0%,#8b5cf6 65%,#a855f7 100%)"
+            : "rgba(148,163,184,0.45)",
+          boxShadow: draft.trim()
+            ? "0 12px 26px -16px rgba(99,102,241,0.9)"
+            : "none",
+          transition: "background .2s, transform .15s",
+          "&:hover": { transform: draft.trim() ? "translateY(-1px)" : "none" },
+        }}
+      >
+        <SendIcon sx={{ fontSize: 17 }} />
+      </ButtonBase>
+    </Box>
+  );
+
+  const aliasDialog = (
+    <Dialog
+      open={aliasOpen}
+      onClose={() => setAliasOpen(false)}
+      PaperProps={{
+        sx: {
+          borderRadius: "18px",
+          backgroundColor: (theme: { palette: { mode: string } }) =>
+            theme.palette.mode === "dark"
+              ? "rgba(24,27,45,0.98)"
+              : "rgba(255,255,255,0.98)",
+        },
+      }}
+    >
+      <Box sx={{ width: { xs: 250, sm: 290 }, padding: "16px 16px 12px" }}>
+        <Typography sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}>
+          这台设备叫什么
+        </Typography>
+        <Typography
+          sx={{
+            fontSize: 11,
+            color: "text.secondary",
+            lineHeight: 1.5,
+            marginTop: "2px",
+            marginBottom: "10px",
+          }}
+        >
+          只用来在聊天里区分设备，不影响账号昵称。
+        </Typography>
+        <TextField
+          autoFocus
+          fullWidth
+          size="small"
+          value={aliasDraft}
+          onChange={(event) => setAliasDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") applyAlias();
+          }}
+          inputProps={{ maxLength: 16 }}
+          placeholder="比如 手机 3F2A"
+          sx={{ "& input": { fontSize: 13 } }}
+        />
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 1,
+            marginTop: "12px",
+          }}
+        >
+          <Button
+            size="small"
+            onClick={() => setAliasOpen(false)}
+            sx={{ borderRadius: 999, fontSize: 12 }}
+          >
+            取消
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={applyAlias}
+            sx={{ borderRadius: 999, fontSize: 12 }}
+          >
+            保存
+          </Button>
+        </Box>
+      </Box>
+    </Dialog>
+  );
+
+  /* —— 宽屏右栏：上面一张常驻的头卡，下面一张可收起的聊天/记事本卡 —— */
+  if (column) {
+    return (
+      <>
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+            height: "100%",
+            width: "100%",
+            minHeight: 0,
+          }}
+        >
+          <Box
+            data-fd="chathead"
+            sx={{
+              flexShrink: 0,
+              borderRadius: "18px",
+              overflow: "hidden",
+              ...glassCard,
+              animation: "fdGreetIn .6s cubic-bezier(.16,.9,.3,1) .06s both",
+            }}
+          >
+            {headerNode}
+          </Box>
+
+          <Box
+            sx={{
+              position: "relative",
+              flexGrow: 1,
+              minHeight: 0,
+              display: "flex",
+              transform: bodyOpen ? "none" : "translateX(calc(100% + 44px))",
+              transition: "transform .42s cubic-bezier(.16,.9,.3,1)",
+              pointerEvents: bodyOpen ? "auto" : "none",
+            }}
+          >
+            <Box
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                display: "flex",
+                flexDirection: "column",
+                borderRadius: "20px",
+                overflow: "hidden",
+                ...glassCard,
+                animation: "fdGreetIn .62s cubic-bezier(.16,.9,.3,1) .12s both",
+              }}
+            >
+              {/* 聊天 / 记事本 两个页签 */}
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.4,
+                  margin: "8px 8px 4px",
+                  padding: "3px",
+                  borderRadius: "14px",
+                  flexShrink: 0,
+                  backgroundColor: (theme: { palette: { mode: string } }) =>
+                    theme.palette.mode === "dark"
+                      ? "rgba(255,255,255,0.05)"
+                      : "rgba(99,102,241,0.08)",
+                }}
+              >
+                {(
+                  [
+                    { key: "chat", label: "聊天", icon: <ChatIcon /> },
+                    { key: "note", label: "记事本", icon: <NoteIcon /> },
+                  ] as const
+                ).map((item) => {
+                  const activeTab = item.key === tab;
+                  return (
+                    <ButtonBase
+                      key={item.key}
+                      onClick={() => switchTab(item.key)}
+                      sx={{
+                        flex: 1,
+                        minWidth: 0,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 0.35,
+                        padding: "6px 2px",
+                        borderRadius: "11px",
+                        fontSize: 11.5,
+                        fontWeight: activeTab ? 700 : 600,
+                        color: activeTab ? "#fff" : "text.secondary",
+                        background: activeTab
+                          ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                          : "transparent",
+                        boxShadow: activeTab
+                          ? "0 12px 24px -18px rgba(99,102,241,0.95)"
+                          : "none",
+                        transition:
+                          "background .32s cubic-bezier(.16,.9,.3,1), color .3s",
+                        "& svg": { fontSize: 14 },
+                        "&:hover": {
+                          color: activeTab ? "#fff" : "text.primary",
+                        },
+                      }}
+                    >
+                      {item.icon}
+                      {item.label}
+                      {item.key === "chat" && unread > 0 && (
+                        <Box
+                          component="span"
+                          sx={{
+                            minWidth: 15,
+                            height: 15,
+                            padding: "0 4px",
+                            borderRadius: 999,
+                            fontSize: 10,
+                            lineHeight: "15px",
+                            fontWeight: 700,
+                            backgroundColor: activeTab
+                              ? "rgba(255,255,255,0.3)"
+                              : "rgba(99,102,241,0.18)",
+                            color: activeTab ? "#fff" : "primary.main",
+                          }}
+                        >
+                          {unread > 99 ? "99+" : unread}
+                        </Box>
+                      )}
+                    </ButtonBase>
+                  );
+                })}
+              </Box>
+
+              {tab === "chat" ? (
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexDirection: "column",
+                    flexGrow: 1,
+                    minHeight: 0,
+                  }}
+                >
+                  {listNode}
+                  {inputNode}
+                </Box>
+              ) : (
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexDirection: "column",
+                    flexGrow: 1,
+                    minHeight: 0,
+                  }}
+                >
+                  <NotePadBody cwd={cwd} />
+                </Box>
+              )}
+            </Box>
+
+            <Box sx={{ alignSelf: "center", marginLeft: "6px" }}>
+              <RailHandle
+                side="right"
+                title="收起聊天栏"
+                onClick={() => onToggleBody?.()}
+              />
+            </Box>
+          </Box>
+        </Box>
+
+        {!bodyOpen && (
+          <RailTab
+            side="right"
+            title="展开聊天栏"
+            onClick={() => onToggleBody?.()}
+          />
+        )}
+        {aliasDialog}
+      </>
+    );
+  }
+
   return (
     <>
-      {!column && (
       <Box
         sx={{
           position: "fixed",
@@ -412,66 +941,64 @@ export default function ChatDock({
           zIndex: 1245,
         }}
       >
-      <Tooltip title="设备聊天">
-        <ButtonBase
-          onClick={() => setOpen(true)}
-          aria-label="设备聊天"
-          aria-haspopup="dialog"
-          sx={{
-            flexShrink: 0,
-            width: { xs: 36, sm: 42 },
-            height: { xs: 36, sm: 42 },
-            borderRadius: { xs: "12px", sm: "14px" },
-            position: "relative",
-            color: "primary.main",
-            backgroundColor: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(26,29,48,0.7)"
-                : "rgba(255,255,255,0.78)",
-            border: "1px solid",
-            borderColor: (theme) =>
-              theme.palette.mode === "dark"
-                ? "rgba(255,255,255,0.09)"
-                : "rgba(255,255,255,0.9)",
-            boxShadow: "0 14px 30px -22px rgba(18,22,45,0.7)",
-            backdropFilter: "blur(14px)",
-            transition: "transform .18s ease",
-            "&:hover": { transform: "translateY(-1px)" },
-          }}
-        >
-          <ChatIcon sx={{ fontSize: { xs: 19, sm: 21 } }} />
-          {unread > 0 && (
-            <Box
-              sx={{
-                position: "absolute",
-                top: -3,
-                right: -3,
-                minWidth: 16,
-                height: 16,
-                padding: "0 4px",
-                borderRadius: 999,
-                display: "grid",
-                placeItems: "center",
-                fontSize: 9.5,
-                fontWeight: 800,
-                color: "#fff",
-                backgroundColor: "#ef4444",
-                border: "1.5px solid",
-                borderColor: (theme) =>
-                  theme.palette.mode === "dark" ? "#12152a" : "#fff",
-              }}
-            >
-              {unread > 9 ? "9+" : unread}
-            </Box>
-          )}
-        </ButtonBase>
-      </Tooltip>
+        <Tooltip title="设备聊天">
+          <ButtonBase
+            onClick={() => setOpen(true)}
+            aria-label="设备聊天"
+            aria-haspopup="dialog"
+            sx={{
+              flexShrink: 0,
+              width: { xs: 36, sm: 42 },
+              height: { xs: 36, sm: 42 },
+              borderRadius: { xs: "12px", sm: "14px" },
+              position: "relative",
+              color: "primary.main",
+              backgroundColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(26,29,48,0.7)"
+                  : "rgba(255,255,255,0.78)",
+              border: "1px solid",
+              borderColor: (theme) =>
+                theme.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.09)"
+                  : "rgba(255,255,255,0.9)",
+              boxShadow: "0 14px 30px -22px rgba(18,22,45,0.7)",
+              backdropFilter: "blur(14px)",
+              transition: "transform .18s ease",
+              "&:hover": { transform: "translateY(-1px)" },
+            }}
+          >
+            <ChatIcon sx={{ fontSize: { xs: 19, sm: 21 } }} />
+            {unread > 0 && (
+              <Box
+                sx={{
+                  position: "absolute",
+                  top: -3,
+                  right: -3,
+                  minWidth: 16,
+                  height: 16,
+                  padding: "0 4px",
+                  borderRadius: 999,
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 9.5,
+                  fontWeight: 800,
+                  color: "#fff",
+                  backgroundColor: "#ef4444",
+                  border: "1.5px solid",
+                  borderColor: (theme) =>
+                    theme.palette.mode === "dark" ? "#12152a" : "#fff",
+                }}
+              >
+                {unread > 9 ? "9+" : unread}
+              </Box>
+            )}
+          </ButtonBase>
+        </Tooltip>
       </Box>
-      )}
 
-      {(column || open) && (
+      {open && (
         <>
-          {!column && (
           <Box
             onClick={close}
             sx={{
@@ -486,31 +1013,9 @@ export default function ChatDock({
               ...ANIM,
             }}
           />
-          )}
           <Box
             sx={
-              column
-                ? {
-                    display: "flex",
-                    flexDirection: "column",
-                    height: "100%",
-                    width: "100%",
-                    minHeight: 0,
-                    borderRadius: "22px",
-                    overflow: "hidden",
-                    backgroundColor: (theme) =>
-                      theme.palette.mode === "dark"
-                        ? "rgba(20,23,40,0.74)"
-                        : "rgba(255,255,255,0.74)",
-                    border: "1px solid",
-                    borderColor: (theme) =>
-                      theme.palette.mode === "dark"
-                        ? "rgba(255,255,255,0.07)"
-                        : "rgba(255,255,255,0.9)",
-                    boxShadow: "0 18px 40px -34px rgba(18,22,45,0.7)",
-                    backdropFilter: "blur(18px) saturate(160%)",
-                  }
-                : mobile
+              mobile
                 ? {
                     position: "fixed",
                     left: 0,
@@ -570,7 +1075,7 @@ export default function ChatDock({
                   }
             }
           >
-            {mobile && !column && (
+            {mobile && (
               <Box
                 sx={{
                   flexShrink: 0,
@@ -592,230 +1097,12 @@ export default function ChatDock({
                 />
               </Box>
             )}
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 0.5,
-                padding: "10px 10px 8px 13px",
-                borderBottom: "1px solid",
-                borderColor: (theme) =>
-                  theme.palette.mode === "dark"
-                    ? "rgba(255,255,255,0.07)"
-                    : "rgba(99,102,241,0.1)",
-              }}
-            >
-              <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                  <Typography
-                    sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}
-                  >
-                    设备聊天
-                  </Typography>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "3px",
-                      padding: "1px 6px",
-                      borderRadius: 999,
-                      backgroundColor: live
-                        ? "rgba(34,197,94,0.14)"
-                        : "rgba(148,163,184,0.18)",
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: 5,
-                        height: 5,
-                        borderRadius: "50%",
-                        backgroundColor: live ? "#22c55e" : "#94a3b8",
-                      }}
-                    />
-                    <Typography
-                      sx={{
-                        fontSize: 9,
-                        fontWeight: 700,
-                        lineHeight: 1.5,
-                        color: live ? "#16a34a" : "text.secondary",
-                      }}
-                    >
-                      {live ? "实时" : "同步中"}
-                    </Typography>
-                  </Box>
-                </Box>
-                <ButtonBase
-                  onClick={() => {
-                    setAliasDraft(alias);
-                    setAliasOpen(true);
-                  }}
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "0 3px 0 0",
-                    borderRadius: "7px",
-                    color: "text.secondary",
-                    "&:hover": { color: "primary.main" },
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: 7,
-                      height: 7,
-                      flexShrink: 0,
-                      borderRadius: "50%",
-                      backgroundColor: `hsl(${hueOf(device)} 78% 56%)`,
-                    }}
-                  />
-                  <Typography sx={{ fontSize: 10.5, lineHeight: 1.3 }}>
-                    本机：{alias}
-                  </Typography>
-                  <EditIcon sx={{ fontSize: 12 }} />
-                </ButtonBase>
-              </Box>
-              <Tooltip title="清空记录">
-                <IconButton
-                  size="small"
-                  onClick={handleClear}
-                  sx={{ color: "text.secondary", width: 28, height: 28 }}
-                >
-                  <TrashIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </Tooltip>
-              {mobile && !column && (
-                <IconButton
-                  size="small"
-                  onClick={close}
-                  aria-label="收起聊天"
-                  sx={{ color: "text.secondary", width: 30, height: 30 }}
-                >
-                  <CloseIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-              )}
-            </Box>
-
-            <Box
-              ref={listRef}
-              sx={{
-                flexGrow: 1,
-                overflowY: "auto",
-                padding: "10px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "7px",
-                minHeight: 120,
-              }}
-            >
-              {view.length === 0 ? (
-                <Typography
-                  sx={{
-                    margin: "auto",
-                    fontSize: 11.5,
-                    color: "text.secondary",
-                    textAlign: "center",
-                    lineHeight: 1.6,
-                  }}
-                >
-                  还没有消息。
-                  <br />
-                  在另一台设备上打开这个网页，就能互相说话了。
-                </Typography>
-              ) : (
-                view.map((message, index) => (
-                  <Bubble
-                    key={message.id}
-                    message={message}
-                    mine={message.device === device}
-                    index={index}
-                    showName={
-                      message.device !== device &&
-                      (index === 0 || view[index - 1].device !== message.device)
-                    }
-                  />
-                ))
-              )}
-            </Box>
-
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "flex-end",
-                gap: 0.8,
-                padding: "8px 9px 9px",
-                borderTop: "1px solid",
-                borderColor: (theme) =>
-                  theme.palette.mode === "dark"
-                    ? "rgba(255,255,255,0.07)"
-                    : "rgba(99,102,241,0.1)",
-              }}
-            >
-              <Box
-                component="textarea"
-                value={draft}
-                onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
-                  setDraft(event.target.value)
-                }
-                onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    void handleSend();
-                  }
-                }}
-                placeholder="说点什么…"
-                rows={1}
-                sx={{
-                  flexGrow: 1,
-                  resize: "none",
-                  maxHeight: 96,
-                  padding: "8px 10px",
-                  /* 手机上小于 16px 会被 iOS 自动放大整页 */
-                  fontSize: mobile ? 16 : 13,
-                  fontFamily: "inherit",
-                  lineHeight: 1.5,
-                  color: "text.primary",
-                  borderRadius: "12px",
-                  border: "1px solid",
-                  borderColor: (theme) =>
-                    theme.palette.mode === "dark"
-                      ? "rgba(255,255,255,0.1)"
-                      : "rgba(99,102,241,0.16)",
-                  backgroundColor: (theme) =>
-                    theme.palette.mode === "dark"
-                      ? "rgba(255,255,255,0.04)"
-                      : "rgba(248,249,255,0.9)",
-                  outline: "none",
-                  cursor: "text",
-                  "&:focus": {
-                    borderColor: "rgba(139,92,246,0.55)",
-                  },
-                }}
-              />
-              <ButtonBase
-                onClick={() => void handleSend()}
-                disabled={!draft.trim() || sending}
-                sx={{
-                  flexShrink: 0,
-                  width: 36,
-                  height: 36,
-                  borderRadius: "12px",
-                  color: "#fff",
-                  background: draft.trim()
-                    ? "linear-gradient(135deg,#6366f1 0%,#8b5cf6 65%,#a855f7 100%)"
-                    : "rgba(148,163,184,0.45)",
-                  boxShadow: draft.trim()
-                    ? "0 12px 26px -16px rgba(99,102,241,0.9)"
-                    : "none",
-                  transition: "background .2s, transform .15s",
-                  "&:hover": { transform: draft.trim() ? "translateY(-1px)" : "none" },
-                }}
-              >
-                <SendIcon sx={{ fontSize: 17 }} />
-              </ButtonBase>
-            </Box>
+            {headerNode}
+            {listNode}
+            {inputNode}
 
             {/* 电脑端左下角的缩放把手：往左拉变宽，往下拉变高 */}
-            {!column && !mobile && (
+            {!mobile && (
               <Box
                 onPointerDown={onResizeDown}
                 onPointerMove={onResizeMove}
@@ -845,78 +1132,9 @@ export default function ChatDock({
               />
             )}
           </Box>
-
-          <Dialog
-            open={aliasOpen}
-            onClose={() => setAliasOpen(false)}
-            PaperProps={{
-              sx: {
-                borderRadius: "18px",
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark"
-                    ? "rgba(24,27,45,0.98)"
-                    : "rgba(255,255,255,0.98)",
-              },
-            }}
-          >
-            <Box sx={{ width: { xs: 250, sm: 290 }, padding: "16px 16px 12px" }}>
-              <Typography
-                sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}
-              >
-                这台设备叫什么
-              </Typography>
-              <Typography
-                sx={{
-                  fontSize: 11,
-                  color: "text.secondary",
-                  lineHeight: 1.5,
-                  marginTop: "2px",
-                  marginBottom: "10px",
-                }}
-              >
-                只用来在聊天里区分设备，不影响账号昵称。
-              </Typography>
-              <TextField
-                autoFocus
-                fullWidth
-                size="small"
-                value={aliasDraft}
-                onChange={(event) => setAliasDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") applyAlias();
-                }}
-                inputProps={{ maxLength: 16 }}
-                placeholder="比如 手机 3F2A"
-                sx={{ "& input": { fontSize: 13 } }}
-              />
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: 1,
-                  marginTop: "12px",
-                }}
-              >
-                <Button
-                  size="small"
-                  onClick={() => setAliasOpen(false)}
-                  sx={{ borderRadius: 999, fontSize: 12 }}
-                >
-                  取消
-                </Button>
-                <Button
-                  size="small"
-                  variant="contained"
-                  onClick={applyAlias}
-                  sx={{ borderRadius: 999, fontSize: 12 }}
-                >
-                  保存
-                </Button>
-              </Box>
-            </Box>
-          </Dialog>
         </>
       )}
+      {aliasDialog}
     </>
   );
 }

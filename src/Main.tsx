@@ -88,6 +88,7 @@ import {
 } from "./app/transferQueue";
 import FileTools from "./Header";
 import type { SortKey, ViewMode } from "./Header";
+import { setCwd as publishCwd } from "./app/cwd";
 
 function PathBreadcrumb({
   path,
@@ -281,6 +282,10 @@ function Main({
   onError: (error: Error) => void;
 }) {
   const [cwd, setCwd] = useState("");
+  /* 右侧记事本要知道当前在哪个文件夹，把目录共享出去 */
+  useEffect(() => {
+    publishCwd(cwd);
+  }, [cwd]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(false);
   const [files, setFiles] = useState<FileItem[]>([]);
@@ -1804,6 +1809,8 @@ function Main({
           border: "1px solid rgba(99,102,241,0.28)",
           boxShadow: "0 16px 32px -22px rgba(18,22,45,0.6)",
           backdropFilter: "blur(12px)",
+          /* 宽屏右侧栏里已经有记事本页签了，这个浮层按钮就不用了 */
+          "@media (min-width:1600px)": { display: "none" },
         }}
         onClick={() => setShowTextPadDrawer(true)}
       >
