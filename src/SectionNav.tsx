@@ -39,7 +39,10 @@ function SectionNav({
       data-fd="sections"
       sx={{
         display: "flex",
-        alignItems: "center",
+        /* 宽屏时和左边问候卡一个高度，横向看过去是一条线 */
+        height: isBar ? "100%" : "var(--fd-top-h, auto)",
+        boxSizing: "border-box",
+        alignItems: isBar ? "center" : "stretch",
         gap: isBar ? 0.25 : 0.5,
         marginBottom: isBar ? 0 : { xs: "10px", sm: "12px" },
         padding: isBar

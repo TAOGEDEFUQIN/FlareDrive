@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Box,
   ButtonBase,
@@ -25,7 +25,6 @@ import {
 } from "@mui/icons-material";
 
 import { downloadFile } from "./app/auth";
-import { reservedRightNow, useDragSpot, wasDragged } from "./app/float";
 import {
   MusicState,
   cycleRepeat,
@@ -77,40 +76,25 @@ export default function MusicDock() {
   const track = s.index >= 0 ? s.tracks[s.index] : null;
   const hasTracks = s.tracks.length > 0;
 
-  /* 小条可以拖走；拖到左右边缘会吸住，只露一小截，鼠标移上去再展开 */
-  const drag = useDragSpot(
-    "music",
-    (size) => {
-      const mobile = window.innerWidth < 600;
-      return {
-        x: window.innerWidth - 20 - size.w,
-        y: window.innerHeight - (mobile ? 146 : 90) - size.h,
-      };
-    },
-    {
-      snap: (spot, size) => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const y = Math.min(Math.max(spot.y, 8), Math.max(8, vh - size.h - 8));
-        if (spot.x <= 26) return { x: -size.w + 16, y };
-        /* 右边被侧栏占着时不往右吸，免得藏进聊天栏里 */
-        if (reservedRightNow() === 0 && spot.x + size.w >= vw - 26)
-          return { x: vw - 16, y };
-        return { x: spot.x, y };
-      },
-    }
-  );
-
-  const [pillBox, setPillBox] = useState({ w: 230, h: 46 });
-  const [peek, setPeek] = useState(false);
+  /* 小条固定钉在页面底部正中，不再跟着手跑；量一下高度，好给文件区留出地方 */
+  const pillRef = useRef<HTMLDivElement | null>(null);
+  const [pillH, setPillH] = useState(46);
 
   useEffect(() => {
-    const el = drag.ref.current;
+    const el = pillRef.current;
     if (!el) return;
-    const w = el.offsetWidth;
     const h = el.offsetHeight;
-    if (w && h) setPillBox({ w, h });
-  }, [s.expanded, s.tracks.length, s.index, drag.ref]);
+    if (h) setPillH(h);
+  }, [s.expanded, s.tracks.length, s.index]);
+
+  // 文件列表的底部留白 = 播放器高度 + 间距，滚到最底下也不会被挡住
+  useEffect(() => {
+    const h = hasTracks && !s.expanded ? pillH + 30 : 0;
+    document.documentElement.style.setProperty("--fd-music-h", `${h}px`);
+    return () => {
+      document.documentElement.style.setProperty("--fd-music-h", "0px");
+    };
+  }, [hasTracks, s.expanded, pillH]);
 
   // 空格播放/暂停、Esc 收起、← → 快进快退：只在「没有在输入框里打字」时接管
   useEffect(() => {
@@ -151,97 +135,25 @@ export default function MusicDock() {
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
   const mobile = vw < 600;
-  const spot = drag.spot;
-  const docked: "left" | "right" | null = spot
-    ? spot.x <= -1
-      ? "left"
-      : spot.x + pillBox.w >= vw - 15
-      ? "right"
-      : null
-    : null;
-  const pillHidden = Boolean(docked) && !peek;
-  const pillX =
-    docked === "left"
-      ? peek
-        ? 8
-        : spot?.x ?? 8
-      : docked === "right"
-      ? peek
-        ? vw - pillBox.w - 8
-        : spot?.x ?? vw - 16
-      : spot?.x ?? vw - pillBox.w - 20;
-  const pillY = spot?.y ?? vh - 140;
-
   const panelW = mobile ? vw - 20 : Math.min(356, vw - 24);
-  const panelBaseX =
-    docked === "left"
-      ? 10
-      : docked === "right"
-      ? vw - panelW - 10
-      : pillX + pillBox.w - panelW;
-  const panelLeft = Math.min(
-    Math.max(panelBaseX, 10),
-    Math.max(10, vw - panelW - 10)
-  );
-  const spaceAbove = pillY - 12;
-  const placeAbove = !mobile && spaceAbove >= 320;
-  const panelMaxH = mobile
-    ? Math.min(vh * 0.68, 520)
-    : Math.min(placeAbove ? spaceAbove : vh - pillY - pillBox.h - 22, 560);
+  const panelMaxH = mobile ? Math.min(vh * 0.78, 560) : Math.min(vh * 0.72, 560);
 
   if (!hasTracks || !track) return null;
 
   return (
     <>
-      {/* 收起态：跟随页面走的悬浮小条 */}
+      {/* 收起态：钉在页面底部正中，跟着页面走，不跟手 */}
       {!s.expanded && (
         <>
-          {pillHidden && (
-            <Box
-              onMouseEnter={() => setPeek(true)}
-              onPointerEnter={() => setPeek(true)}
-              onClick={() => setPeek(true)}
-              aria-label="显示音乐播放器"
-              sx={{
-                position: "fixed",
-                zIndex: 1150,
-                ...(docked === "left" ? { left: 0 } : { right: 0 }),
-                top: pillY,
-                width: 14,
-                height: 48,
-                display: "grid",
-                placeItems: "center",
-                color: "#fff",
-                borderRadius:
-                  docked === "left" ? "0 14px 14px 0" : "14px 0 0 14px",
-                background: "linear-gradient(160deg,#6366f1,#a855f7)",
-                boxShadow: "0 16px 34px -20px rgba(99,102,241,0.95)",
-                opacity: 0.92,
-                "& svg": { fontSize: 12 },
-                "&:hover": { opacity: 1 },
-              }}
-            >
-              <NoteIcon />
-            </Box>
-          )}
           <Box
-            ref={drag.ref}
-            {...drag.bind}
-            onMouseLeave={() => {
-              if (docked) setPeek(false);
-            }}
+            ref={pillRef}
             sx={{
               position: "fixed",
               zIndex: 1150,
-              left: pillX,
-              top: pillY,
-              opacity: spot ? 1 : 0,
-              display: pillHidden ? "none" : "block",
+              left: "50%",
+              bottom: "calc(14px + env(safe-area-inset-bottom))",
+              transform: "translateX(-50%)",
               maxWidth: "calc(100vw - 16px)",
-              touchAction: "none",
-              transition: drag.dragging
-                ? "none"
-                : "left .3s cubic-bezier(.16,.9,.3,1), top .3s cubic-bezier(.16,.9,.3,1), opacity .2s",
             }}
           >
           <Box
@@ -252,7 +164,7 @@ export default function MusicDock() {
               alignItems: "center",
               gap: 0.5,
               padding: "5px 6px 5px 5px",
-              borderRadius: "999px",
+              borderRadius: "16px",
               overflow: "hidden",
               animation: "fdMusicPill .42s cubic-bezier(.16,.9,.3,1) both",
               "@keyframes fdMusicPill": {
@@ -270,17 +182,14 @@ export default function MusicDock() {
             }}
           >
             <ButtonBase
-              onClick={() => {
-                if (wasDragged(drag.moved)) return;
-                expandMusic(true);
-              }}
+              onClick={() => expandMusic(true)}
               aria-label="展开播放器"
               sx={{
                 display: "flex",
                 alignItems: "center",
                 gap: 1,
                 padding: "2px 6px 2px 2px",
-                borderRadius: "999px",
+                borderRadius: "10px",
                 minWidth: 0,
               }}
             >
@@ -331,10 +240,7 @@ export default function MusicDock() {
 
             <IconButton
               size="small"
-              onClick={() => {
-                if (wasDragged(drag.moved)) return;
-                togglePlay();
-              }}
+              onClick={togglePlay}
               aria-label={s.playing ? "暂停" : "播放"}
               sx={{
                 width: 30,
@@ -356,10 +262,7 @@ export default function MusicDock() {
 
             <IconButton
               size="small"
-              onClick={() => {
-                if (wasDragged(drag.moved)) return;
-                expandMusic(true);
-              }}
+              onClick={() => expandMusic(true)}
               aria-label="展开"
               sx={{ width: 26, height: 26, color: "text.secondary" }}
             >
@@ -370,10 +273,7 @@ export default function MusicDock() {
 
             <IconButton
               size="small"
-              onClick={() => {
-                if (wasDragged(drag.moved)) return;
-                stopMusic();
-              }}
+              onClick={stopMusic}
               aria-label="停止播放"
               sx={{ width: 26, height: 26, color: "text.secondary" }}
             >
@@ -404,18 +304,15 @@ export default function MusicDock() {
         </>
       )}
 
-      {/* 展开态：微信那种播放页 */}
+      {/* 展开态：微信那种播放页，同样从底部正中往上长 */}
       {s.expanded && (
         <Box
           sx={{
             position: "fixed",
             zIndex: 1150,
-            left: mobile ? 10 : panelLeft,
-            ...(mobile
-              ? { bottom: "calc(12px + env(safe-area-inset-bottom))" }
-              : placeAbove
-              ? { bottom: vh - pillY + 10 }
-              : { top: pillY + pillBox.h + 10 }),
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: "calc(14px + env(safe-area-inset-bottom))",
             width: panelW,
             maxHeight: panelMaxH,
           }}

@@ -1468,7 +1468,10 @@ function Main({
         sx={{
           flexGrow: 1,
           overflowY: "auto",
-          padding: { xs: "0 4px 170px", sm: "0 4px 24px" },
+          padding: {
+            xs: "0 4px calc(170px + var(--fd-music-h, 0px))",
+            sm: "0 4px calc(24px + var(--fd-music-h, 0px))",
+          },
         }}
       >
         <Pane active={section === "files"} mounted={visited.includes("files")}>

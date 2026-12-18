@@ -17,6 +17,7 @@ import TransferStrip from "./TransferStrip";
 import Backdrop from "./Backdrop";
 import GreetingBar from "./GreetingBar";
 import LeftRail from "./LeftRail";
+import { RailHandle, RailTab } from "./RailHandles";
 import AccountHub from "./AccountHub";
 import ChatDock from "./ChatDock";
 import MusicDock from "./MusicDock";
@@ -82,13 +83,51 @@ function Workspace({
   const [hubOpen, setHubOpen] = useState(false);
   /* 三栏（左：问候+存储，右：聊天）只在真的排得下时才开，否则退回单栏 */
   const wide = useMediaQuery("(min-width:1600px)");
+  /* 两侧栏可以各自往边上收，中间的文件区顺势占回地方；记在本地 */
+  const [leftOpen, setLeftOpen] = useState(() => {
+    try {
+      return localStorage.getItem("flaredrive.rail.left") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [rightOpen, setRightOpen] = useState(() => {
+    try {
+      return localStorage.getItem("flaredrive.rail.right") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleRail = (side: "left" | "right") => {
+    const next = side === "left" ? !leftOpen : !rightOpen;
+    if (side === "left") setLeftOpen(next);
+    else setRightOpen(next);
+    try {
+      localStorage.setItem(`flaredrive.rail.${side}`, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+  /* 中间这一列要躲开两条侧栏：两侧留着 24px 呼吸 */
+  const reserved = 24 + (leftOpen ? 316 : 0) + (rightOpen ? 316 : 0);
 
   // 传输面板：右下角按钮、进度条、下载开始都会走这个入口
 
   // 右侧聊天栏占着 300 + 两侧留白：悬浮件别往那块里跑
   useEffect(() => {
-    setReservedRight(wide ? 332 : 0);
+    setReservedRight(wide && rightOpen ? 332 : 0);
     return () => setReservedRight(0);
+  }, [wide, rightOpen]);
+
+  // 分区行和左边的问候卡对齐同一个高度
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--fd-top-h",
+      wide ? "56px" : "auto"
+    );
+    return () => {
+      document.documentElement.style.setProperty("--fd-top-h", "auto");
+    };
   }, [wide]);
 
   // 大文件并行下载开始时自动弹出传输面板
@@ -106,15 +145,23 @@ function Workspace({
         zIndex: 1,
         height: "100%",
         width: "100%",
-        maxWidth: wide ? "min(1280px, calc(100vw - 660px))" : 1280,
+        maxWidth: wide ? `min(1280px, calc(100vw - ${reserved}px))` : 1280,
         margin: "0 auto",
+        /* 左栏收了就整列往左靠，始终落在两条栏中间 */
+        left: wide
+          ? ((leftOpen ? 332 : 16) - (rightOpen ? 332 : 16)) / 2
+          : 0,
+        transition:
+          "max-width .4s cubic-bezier(.16,.9,.3,1), left .4s cubic-bezier(.16,.9,.3,1)",
         padding: wide ? "14px 18px 18px" : "0 18px 18px",
         boxSizing: "border-box",
       }}
     >
-      {/* 宽屏三栏：左栏问候 + 存储，中间内容，右栏聊天；窄屏还是老样子 */}
+      {/* 宽屏三栏：左栏问候 + 存储，中间内容，右栏聊天；两条栏都能往边上收 */}
       {wide ? (
         <LeftRail
+          open={leftOpen}
+          onToggle={() => toggleRail("left")}
           nickname={nickname}
           weather={weather}
           bucket={bucket}
@@ -137,19 +184,49 @@ function Workspace({
         />
       )}
       {wide ? (
-        <Box
-          sx={{
-            position: "fixed",
-            right: 16,
-            top: 14,
-            bottom: 14,
-            width: 300,
-            zIndex: 1245,
-            animation: "fdGreetIn .6s cubic-bezier(.16,.9,.3,1) both",
-          }}
-        >
-          <ChatDock nickname={nickname} mode="column" />
-        </Box>
+        <>
+          <Box
+            data-fd="rightrail"
+            sx={{
+              position: "fixed",
+              right: 0,
+              top: 14,
+              bottom: 14,
+              zIndex: 1245,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: "6px",
+              transform: rightOpen
+                ? "none"
+                : "translateX(calc(100% + 24px))",
+              transition: "transform .4s cubic-bezier(.16,.9,.3,1)",
+              pointerEvents: rightOpen ? "auto" : "none",
+            }}
+          >
+            <RailHandle
+              side="right"
+              title="收起聊天栏"
+              onClick={() => toggleRail("right")}
+            />
+            <Box
+              sx={{
+                width: 300,
+                marginRight: "16px",
+                height: "100%",
+                animation: "fdGreetIn .6s cubic-bezier(.16,.9,.3,1) both",
+              }}
+            >
+              <ChatDock nickname={nickname} mode="column" />
+            </Box>
+          </Box>
+          {!rightOpen && (
+            <RailTab
+              side="right"
+              title="展开聊天栏"
+              onClick={() => toggleRail("right")}
+            />
+          )}
+        </>
       ) : (
         <ChatDock nickname={nickname} />
       )}

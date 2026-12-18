@@ -164,12 +164,14 @@ export default function GreetingBar({
         justifyContent: "flex-start",
         textAlign: "left",
         gap: rail ? 1 : { xs: 0.85, sm: 1.4 },
+        /* 宽屏左栏这张卡的高度，就是中间那条分区行的高度 */
+        height: rail ? 56 : "auto",
+        boxSizing: "border-box",
         margin: rail ? 0 : { xs: "8px 10px 0", sm: "12px 18px 0" },
         padding: rail ? "8px 12px" : { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: { xs: "14px", sm: "16px" },
         width: rail ? "100%" : "fit-content",
         maxWidth: rail ? "100%" : "calc(100% - 54px)",
-        boxSizing: "border-box",
         backgroundColor: (theme) =>
           theme.palette.mode === "dark"
             ? "rgba(22,25,42,0.66)"
