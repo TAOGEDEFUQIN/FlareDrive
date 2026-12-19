@@ -27,17 +27,21 @@ import CleanupDialog from "./CleanupDialog";
 import { TransferQueueProvider } from "./app/transferQueue";
 import { clearCred, getCred, UNAUTHORIZED_EVENT } from "./app/auth";
 import { setReservedRight } from "./app/float";
+import { isSheetOpen, subscribeSheet } from "./app/shell";
+import { bindEdgeSwipes, anySheetOpen, requestSheet } from "./app/shell";
 import { getCwd, subscribeCwd } from "./app/cwd";
 import {
   DayBucket,
   NAME_KEY,
   bucketOf,
   prefersDark,
+  readAvatar,
   readNickname,
+  writeAvatar,
   writeNickname,
 } from "./app/persona";
 import { WeatherInfo, fetchWeather, sunOf } from "./app/weather";
-import { loadRemoteNickname, saveRemoteNickname } from "./app/profile";
+import { loadRemoteProfile, saveRemoteProfile } from "./app/profile";
 import { buildTheme, pageBackground, Scene, ThemeMode } from "./theme";
 
 function readStored<T extends string>(key: string, fallback: T): T {
@@ -61,6 +65,8 @@ function Workspace({
   onError,
   nickname,
   onRenameNickname,
+  avatar,
+  onAvatarChange,
   weather,
   bucket,
 }: {
@@ -76,16 +82,34 @@ function Workspace({
   onError: (error: Error) => void;
   nickname: string;
   onRenameNickname: () => void;
+  avatar: string;
+  onAvatarChange: (dataUrl: string) => void;
   weather: WeatherInfo | null;
   bucket: DayBucket;
 }) {
   const [showProgressDialog, setShowProgressDialog] = useState(false);
   const [showCleanup, setShowCleanup] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
+  /* 手机聊天整页有没有拉开：拉开了就把左边问候条收一收 */
+  const chatSheet = useSyncExternalStore(subscribeSheet, () =>
+    isSheetOpen("chat")
+  );
+
   /* 三栏（左：问候+存储，右：聊天）只在真的排得下时才开，否则退回单栏 */
   const wide = useMediaQuery("(min-width:1600px)");
   /* 手机：左右两栏的内容各自收进屏幕顶部那个按钮里，点开整页盖住主界面 */
   const phone = useMediaQuery("(max-width:719.95px)");
+
+  /* 手机：没有任何面板打开时，从左边缘往右划出存储页、从右边缘往左划出聊天页 */
+  useEffect(() => {
+    if (!phone) return;
+    return bindEdgeSwipes({
+      enabled: () => !anySheetOpen(),
+      onLeft: () => setHubOpen(true),
+      onRight: () => requestSheet("chat"),
+    });
+  }, [phone]);
+
   /* 两侧栏可以各自往边上收，中间的文件区顺势占回地方；记在本地 */
   const [leftOpen, setLeftOpen] = useState(() => {
     try {
@@ -212,6 +236,7 @@ function Workspace({
           open={leftOpen}
           onToggle={() => toggleRail("left")}
           nickname={nickname}
+          avatar={avatar}
           weather={weather}
           bucket={bucket}
           mode={mode}
@@ -232,19 +257,21 @@ function Workspace({
         <GreetingBar
           variant="phone"
           nickname={nickname}
+          avatar={avatar}
           weather={weather}
           bucket={bucket}
+          compact={chatSheet}
           onOpenHub={() => setHubOpen(true)}
         />
       ) : (
         <GreetingBar
           nickname={nickname}
+          avatar={avatar}
           weather={weather}
           bucket={bucket}
           onOpenHub={() => setHubOpen(true)}
         />
-      )}
-      {wide ? (
+      )}      {wide ? (
         <Box
           data-fd="rightrail"
           sx={{
@@ -295,6 +322,8 @@ function Workspace({
           open={hubOpen}
           onClose={() => setHubOpen(false)}
           nickname={nickname}
+          avatar={avatar}
+          onAvatarChange={onAvatarChange}
           weather={weather}
           bucket={bucket}
           mode={mode}
@@ -319,6 +348,8 @@ function Workspace({
         open={hubOpen && !phone}
         onClose={() => setHubOpen(false)}
         nickname={nickname}
+        avatar={avatar}
+        onAvatarChange={onAvatarChange}
         mode={mode}
         onToggleMode={onToggleMode}
         onRenameNickname={onRenameNickname}
@@ -357,6 +388,7 @@ function App() {
   const [error, setError] = useState<Error | null>(null);
 
   const [nickname, setNickname] = useState(() => readNickname());
+  const [avatar, setAvatar] = useState(() => readAvatar());
   const [weather, setWeather] = useState<WeatherInfo | null>(null);
   const [bucket, setBucket] = useState<DayBucket>(() => bucketOf());
   const [askName, setAskName] = useState(false);
@@ -421,18 +453,22 @@ function App() {
     let alive = true;
 
     const sync = () => {
-      loadRemoteNickname().then((remote) => {
+      loadRemoteProfile().then((remote) => {
         if (!alive) return;
         const local = readNickname();
-        if (remote && remote !== local) {
-          writeNickname(remote);
-          setNickname(remote);
+        if (remote?.avatar && remote.avatar !== readAvatar()) {
+          writeAvatar(remote.avatar);
+          setAvatar(remote.avatar);
+        }
+        if (remote?.nickname && remote.nickname !== local) {
+          writeNickname(remote.nickname);
+          setNickname(remote.nickname);
           setAskName(false);
           return;
         }
-        if (remote) return;
+        if (remote?.nickname) return;
         if (local) {
-          saveRemoteNickname(local);
+          saveRemoteProfile({ nickname: local, avatar: readAvatar() });
           return;
         }
         setAskName(true);
@@ -505,10 +541,21 @@ function App() {
     setNickname(name);
     setAskName(false);
     // 先让界面立刻见效，同时确保桶里写上；失败就再试一次
-    saveRemoteNickname(name).then((ok) => {
-      if (!ok) saveRemoteNickname(name);
+    const payload = { nickname: name, avatar: readAvatar() };
+    saveRemoteProfile(payload).then((ok) => {
+      if (!ok) saveRemoteProfile(payload);
     });
     setNameBusy(false);
+  };
+
+  /* 换头像：先落本地立刻生效，再连同昵称一起写进桶里，别的设备就跟着换 */
+  const saveAvatar = (dataUrl: string) => {
+    writeAvatar(dataUrl);
+    setAvatar(dataUrl);
+    const payload = { nickname: readNickname(), avatar: dataUrl };
+    saveRemoteProfile(payload).then((ok) => {
+      if (!ok) saveRemoteProfile(payload);
+    });
   };
 
   return (
@@ -818,6 +865,8 @@ function App() {
             }}
             nickname={nickname}
             onRenameNickname={() => setAskName(true)}
+            avatar={avatar}
+            onAvatarChange={saveAvatar}
             view={view}
             setView={(next) => {
               setView(next);

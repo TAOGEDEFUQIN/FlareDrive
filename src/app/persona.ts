@@ -1,4 +1,5 @@
 export const NAME_KEY = "flaredrive.nickname";
+export const AVATAR_KEY = "flaredrive.avatar";
 
 export function readNickname(): string {
   try {
@@ -11,6 +12,24 @@ export function readNickname(): string {
 export function writeNickname(name: string) {
   try {
     localStorage.setItem(NAME_KEY, name.trim());
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 头像是一张压小的 dataURL，和昵称一样存在本机并同步到桶里 */
+export function readAvatar(): string {
+  try {
+    return localStorage.getItem(AVATAR_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeAvatar(dataUrl: string) {
+  try {
+    if (dataUrl) localStorage.setItem(AVATAR_KEY, dataUrl);
+    else localStorage.removeItem(AVATAR_KEY);
   } catch {
     /* ignore */
   }

@@ -14,6 +14,7 @@ import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
 
 import StorageView from "./StorageView";
+import AvatarTile from "./AvatarTile";
 import TrashView from "./TrashView";
 import AccountMenuItems from "./AccountMenu";
 import { forgetEverywhere } from "./app/library";
@@ -347,6 +348,8 @@ export default function AccountHub({
   open,
   onClose,
   nickname,
+  avatar,
+  onAvatarChange,
   mode,
   onToggleMode,
   onRenameNickname,
@@ -357,6 +360,8 @@ export default function AccountHub({
 }: Omit<HubBodyProps, "active" | "compact"> & {
   open: boolean;
   nickname: string;
+  avatar?: string;
+  onAvatarChange?: (dataUrl: string) => void;
 }) {
   const name = nickname.trim() || "朋友";
 
@@ -422,23 +427,14 @@ export default function AccountHub({
           padding: { xs: "14px 14px 8px", sm: "18px 20px 10px" },
         }}
       >
-        <Box
-          sx={{
-            width: 34,
-            height: 34,
-            flexShrink: 0,
-            borderRadius: "11px",
-            display: "grid",
-            placeItems: "center",
-            background: "linear-gradient(135deg,#6366f1,#a855f7)",
-            color: "#fff",
-            fontWeight: 700,
-            fontSize: 15,
-            boxShadow: "0 12px 22px -14px rgba(99,102,241,0.9)",
-          }}
-        >
-          {name.slice(0, 1).toUpperCase()}
-        </Box>
+        <AvatarTile
+          name={name}
+          avatar={avatar}
+          size={34}
+          radius="11px"
+          fontSize={15}
+          onChange={onAvatarChange}
+        />
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography
             sx={{

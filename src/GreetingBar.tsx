@@ -99,12 +99,16 @@ function iconOf(kind: WeatherKind, isDay: boolean) {
 /** 常驻在页面左上角的问候：本身就是按钮，点开是「存储 + 账号」菜单 */
 export default function GreetingBar({
   nickname,
+  avatar,
   weather,
   bucket,
   onOpenHub,
   variant = "inline",
+  compact = false,
 }: {
   nickname: string;
+  /** 自己传上去的头像（dataURL），没有就退回名字首字 */
+  avatar?: string | null;
   weather: WeatherInfo | null;
   bucket: DayBucket;
   /** 点问候框打开「存储 + 回收站 + 账号」面板 */
@@ -114,9 +118,12 @@ export default function GreetingBar({
    * phone：贴在手机屏幕左上角、顶格的一条，点了从左边推出整页面板
    */
   variant?: "inline" | "rail" | "phone";
+  /** 手机上调出聊天整页时收一收，把上面这条让给右边的按钮 */
+  compact?: boolean;
 }) {
   const rail = variant === "rail";
   const phone = variant === "phone";
+  const tight = phone && compact;
   const lines = useMemo(() => {
     const now = new Date();
     const sun = sunOf(weather);
@@ -175,7 +182,9 @@ export default function GreetingBar({
         padding: rail
           ? "8px 12px"
           : phone
-          ? "calc(env(safe-area-inset-top) + 2px) 10px 2px 13px"
+          ? tight
+            ? "calc(env(safe-area-inset-top) + 4px) 10px 4px 11px"
+            : "calc(env(safe-area-inset-top) + 2px) 10px 2px 13px"
           : { xs: "5px 9px", sm: "9px 14px" },
         borderRadius: phone ? "0 0 18px 0" : { xs: "14px", sm: "16px" },
         width: rail ? "100%" : phone ? "auto" : "fit-content",
@@ -222,21 +231,32 @@ export default function GreetingBar({
     >
       <Box
         sx={{
-          width: rail ? 32 : phone ? 27 : { xs: 24, sm: 34 },
-          height: rail ? 32 : phone ? 27 : { xs: 24, sm: 34 },
+          width: rail ? 32 : phone ? (tight ? 24 : 27) : { xs: 24, sm: 34 },
+          height: rail ? 32 : phone ? (tight ? 24 : 27) : { xs: 24, sm: 34 },
           flexShrink: 0,
           borderRadius: rail ? "10px" : phone ? "9px" : { xs: "8px", sm: "11px" },
           display: "grid",
           placeItems: "center",
+          overflow: "hidden",
           background: "linear-gradient(135deg,#6366f1,#a855f7)",
           color: "#fff",
           fontWeight: 700,
           fontSize: rail ? 14 : phone ? 12 : { xs: 11, sm: 15 },
           boxShadow: "0 12px 22px -14px rgba(99,102,241,0.9)",
+          transition: "width .28s ease, height .28s ease",
           animation: "fdAvatarPop .85s cubic-bezier(.16,.9,.3,1) .35s both",
         }}
       >
-        {lines.initial}
+        {avatar ? (
+          <Box
+            component="img"
+            src={avatar}
+            alt={nickname || "头像"}
+            sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        ) : (
+          lines.initial
+        )}
       </Box>
 
       <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -260,7 +280,7 @@ export default function GreetingBar({
           >
             {lines.head}
           </Typography>
-          {lines.badge && (
+          {lines.badge && !tight && (
             <Box
               sx={{
                 flexShrink: 0,
@@ -297,7 +317,7 @@ export default function GreetingBar({
             fontSize: rail ? 11 : phone ? 10 : { xs: 9.8, sm: 11.8 },
             color: "text.secondary",
             lineHeight: 1.32,
-            display: "-webkit-box",
+            display: tight ? "none" : "-webkit-box",
             WebkitLineClamp: phone ? 1 : { xs: 1, sm: 2 },
             WebkitBoxOrient: "vertical",
             overflow: "hidden",
@@ -309,7 +329,7 @@ export default function GreetingBar({
       </Box>
 
       {/* 左栏那张卡片自己就是入口，不用再挂一个下拉箭头占宽度 */}
-      {!rail && (
+      {!rail && !tight && (
         <ExpandMoreRoundedIcon
           sx={{
             flexShrink: 0,

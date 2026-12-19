@@ -44,6 +44,8 @@ import {
   writeSeen,
 } from "./app/chat";
 import { getCwd, subscribeCwd } from "./app/cwd";
+import { setSheet } from "./app/shell";
+import { onSheetRequest } from "./app/shell";
 import { RailHandle, RailTab } from "./RailHandles";
 import NotePadBody from "./NotePad";
 
@@ -229,8 +231,6 @@ export default function ChatDock({
   const [aliasOpen, setAliasOpen] = useState(false);
   const [aliasDraft, setAliasDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
-  /* 手机上左右划一下就能把整页收走 */
-  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   /* 宽屏右栏里：聊天 / 记事本 两个页签 */
   const [tab, setTab] = useState<"chat" | "note">(() => {
     try {
@@ -376,6 +376,8 @@ export default function ChatDock({
       setClosing(false);
     }, 200);
   }, []);
+  /* 手机那一页一直挂着，靠位移收放，不用等退场动画播完 */
+  const closeCover = useCallback(() => setOpen(false), []);
 
   const view = useMemo(() => {
     const confirmed = new Set(messages.map((msg) => msg.id));
@@ -429,7 +431,7 @@ export default function ChatDock({
 
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
-  /* 手机：聊天改成从底部顶上来的半屏抽屉；平板按电脑那套走 */
+  /* 手机：聊成一整页从右边推出来，顶部那条按钮栏留着不盖；平板按电脑那套走 */
   const mobile = useMediaQuery("(max-width:719.95px)");
   const edge = mobile ? 10 : 18;
   const triggerTop = mobile ? 8 : 12;
@@ -437,6 +439,52 @@ export default function ChatDock({
   const panelW = mobile ? vw - 20 : Math.min(panelSize.w, vw - 40);
   const panelTop = triggerTop + triggerH + 10;
   const panelMaxH = Math.max(220, Math.min(panelSize.h, vh - panelTop - 18));
+
+  /* 手机这一页的顶边：让出屋顶那两颗按钮，免得把它们盖住 */
+  const phoneTop = "calc(54px + env(safe-area-inset-top))";
+
+  /* 跟着手指拉：右滑收、左滑开，松手看拉到哪决定留还是回 */
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef<{ x: number; y: number; axis: "" | "x" | "y" } | null>(null);
+
+  const onCoverTouchStart = (event: React.TouchEvent) => {
+    if (!mobile) return;
+    const touch = event.touches[0];
+    dragStart.current = { x: touch.clientX, y: touch.clientY, axis: "" };
+  };
+  const onCoverTouchMove = (event: React.TouchEvent) => {
+    const start = dragStart.current;
+    if (!mobile || !start) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (!start.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      start.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+      if (start.axis === "x") setDragging(true);
+    }
+    if (start.axis !== "x") return;
+    setDragX(Math.max(0, Math.min(dx, vw)));
+  };
+  const onCoverTouchEnd = () => {
+    const start = dragStart.current;
+    dragStart.current = null;
+    if (!mobile) return;
+    const pulled = dragX;
+    setDragging(false);
+    setDragX(0);
+    if (start && pulled > 90) closeCover();
+  };
+
+  /* 头卡上那张「聊天/记事本」的联动状态，左边问候条会跟着缩一缩 */
+  useEffect(() => {
+    setSheet("chat", mobile && open);
+  }, [mobile, open]);
+  useEffect(() => () => setSheet("chat", false), []);
+
+  /* 从屏幕右边缘往里划时，外面喊一声就把这一页拉开 */
+  useEffect(() => onSheetRequest("chat", () => setOpen(true)), []);
 
   /* 抽屉拉开时别让后面的文件列表跟着滚 */
   useEffect(() => {
@@ -969,7 +1017,7 @@ export default function ChatDock({
       >
         <Tooltip title="设备聊天">
           <ButtonBase
-            onClick={() => setOpen(true)}
+            onClick={() => (mobile && open ? closeCover() : setOpen(true))}
             aria-label="设备聊天"
             aria-haspopup="dialog"
             sx={{
@@ -1004,7 +1052,11 @@ export default function ChatDock({
               "&:hover": { transform: mobile ? "none" : "translateY(-1px)" },
             }}
           >
-            <ChatIcon sx={{ fontSize: mobile ? 20 : { xs: 19, sm: 21 } }} />
+            {mobile && open ? (
+              <CloseIcon sx={{ fontSize: 20 }} />
+            ) : (
+              <ChatIcon sx={{ fontSize: mobile ? 20 : { xs: 19, sm: 21 } }} />
+            )}
             {unread > 0 && (
               <Box
                 sx={{
@@ -1033,69 +1085,63 @@ export default function ChatDock({
         </Tooltip>
       </Box>
 
-      {open && (
+      {(open || (mobile && !column)) && (
         <>
           <Box
-            onClick={close}
+            onClick={mobile ? closeCover : close}
             sx={{
               position: "fixed",
-              inset: 0,
+              inset: mobile ? `${phoneTop} 0 0 0` : 0,
               zIndex: 1240,
               backgroundColor: mobile
                 ? "rgba(10,12,24,0.34)"
                 : "rgba(10,12,24,0.12)",
               backdropFilter: mobile ? "blur(2px)" : "none",
-              animation: "fdChatFade .18s ease-out both",
+              opacity: mobile ? (open ? 1 : 0) : 1,
+              pointerEvents: open ? "auto" : "none",
+              transition: mobile
+                ? "opacity .3s cubic-bezier(.16,.9,.3,1)"
+                : undefined,
+              animation: mobile ? undefined : "fdChatFade .18s ease-out both",
               ...ANIM,
             }}
           />
           <Box
-            onTouchStart={
-              mobile
-                ? (event) => {
-                    const touch = event.touches[0];
-                    swipeRef.current = { x: touch.clientX, y: touch.clientY };
-                  }
-                : undefined
-            }
-            onTouchEnd={
-              mobile
-                ? (event) => {
-                    const start = swipeRef.current;
-                    swipeRef.current = null;
-                    if (!start) return;
-                    const touch = event.changedTouches[0];
-                    /* 往右一划就收走，和抖音那套手势一致 */
-                    if (
-                      touch.clientX - start.x > 90 &&
-                      Math.abs(touch.clientY - start.y) < 80
-                    ) {
-                      close();
-                    }
-                  }
-                : undefined
-            }
+            onTouchStart={mobile ? onCoverTouchStart : undefined}
+            onTouchMove={mobile ? onCoverTouchMove : undefined}
+            onTouchEnd={mobile ? onCoverTouchEnd : undefined}
+            onTouchCancel={mobile ? onCoverTouchEnd : undefined}
             sx={
               mobile
                 ? {
                     position: "fixed",
-                    inset: 0,
+                    top: phoneTop,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
                     zIndex: 1250,
                     display: "flex",
                     flexDirection: "column",
                     boxSizing: "border-box",
-                    paddingTop: "env(safe-area-inset-top)",
                     paddingBottom: "env(safe-area-inset-bottom)",
+                    borderTopLeftRadius: "20px",
                     overflow: "hidden",
                     backgroundColor: (theme) =>
                       theme.palette.mode === "dark"
                         ? "rgba(13,16,30,0.985)"
                         : "rgba(252,252,255,0.99)",
+                    boxShadow: "-26px 0 60px -42px rgba(18,22,45,0.95)",
                     backdropFilter: "blur(24px) saturate(160%)",
-                    ...ANIM,
-                    animation: closing
-                      ? "fdCoverOutRight .22s cubic-bezier(.4,0,1,1) both"
-                      : "fdCoverInRight .3s cubic-bezier(.16,.9,.3,1) both",
+                    transform: open
+                      ? `translateX(${dragX}px)`
+                      : "translateX(100%)",
+                    transition: dragging
+                      ? "none"
+                      : `transform .36s cubic-bezier(.16,.9,.3,1), visibility 0s linear ${
+                          open ? "0s" : ".36s"
+                        }`,
+                    visibility: open ? "visible" : "hidden",
+                    pointerEvents: open ? "auto" : "none",
                   }
                 : {
                     position: "fixed",
@@ -1127,26 +1173,40 @@ export default function ChatDock({
                   }
             }
           >
-            {headerNode}
-            {mobile && tabsNode}
-            {mobile && tab === "note" ? (
-              <Box
-                sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  flexGrow: 1,
-                  minHeight: 0,
-                  padding: "0 4px",
-                }}
-              >
-                <NotePadBody cwd={cwd} />
-              </Box>
-            ) : (
-              <>
-                {listNode}
-                {inputNode}
-              </>
-            )}
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                flexGrow: 1,
+                minHeight: 0,
+                opacity: mobile && !open ? 0 : 1,
+                transform: mobile && !open ? "translateX(22px)" : "none",
+                transition: mobile
+                  ? "opacity .26s ease, transform .36s cubic-bezier(.16,.9,.3,1)"
+                  : undefined,
+              }}
+            >
+              {headerNode}
+              {mobile && tabsNode}
+              {mobile && tab === "note" ? (
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexDirection: "column",
+                    flexGrow: 1,
+                    minHeight: 0,
+                    padding: "0 4px",
+                  }}
+                >
+                  <NotePadBody cwd={cwd} />
+                </Box>
+              ) : (
+                <>
+                  {listNode}
+                  {inputNode}
+                </>
+              )}
+            </Box>
 
             {/* 电脑端左下角的缩放把手：往左拉变宽，往下拉变高 */}
             {!mobile && (

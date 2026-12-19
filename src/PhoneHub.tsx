@@ -3,8 +3,10 @@ import { Box, ButtonBase, Typography } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 
 import { AccountHubBody } from "./AccountHub";
+import AvatarTile from "./AvatarTile";
 import UploadDock from "./UploadDrawer";
 import { DayBucket } from "./app/persona";
+import { setSheet } from "./app/shell";
 import { WeatherInfo } from "./app/weather";
 
 /**
@@ -15,6 +17,8 @@ export default function PhoneHub({
   open,
   onClose,
   nickname,
+  avatar,
+  onAvatarChange,
   weather,
   mode,
   onToggleMode,
@@ -29,6 +33,8 @@ export default function PhoneHub({
   open: boolean;
   onClose: () => void;
   nickname: string;
+  avatar?: string;
+  onAvatarChange?: (dataUrl: string) => void;
   weather: WeatherInfo | null;
   bucket?: DayBucket;
   mode: "light" | "dark";
@@ -58,6 +64,12 @@ export default function PhoneHub({
       document.body.style.overflow = prev;
     };
   }, [open]);
+
+  /* 告诉外面「左边这页开着」，边缘手势和问候条才知道该不该让路 */
+  useEffect(() => {
+    setSheet("hub", open);
+  }, [open]);
+  useEffect(() => () => setSheet("hub", false), []);
 
   const badge =
     weather?.ok && weather.label
@@ -136,6 +148,11 @@ export default function PhoneHub({
           backdropFilter: "blur(24px) saturate(160%)",
           transform: open ? "none" : "translateX(-104%)",
           transition: "transform .4s cubic-bezier(.16,.9,.3,1)",
+          /* 拉开的时候，里面的三块依次探进来 */
+          "@keyframes fdSheetRise": {
+            "0%": { opacity: 0, transform: "translateX(-18px) scale(.985)" },
+            "100%": { opacity: 1, transform: "none" },
+          },
         }}
       >
         {/* 头部：谁 + 天气 + 收起 */}
@@ -146,25 +163,19 @@ export default function PhoneHub({
             alignItems: "center",
             gap: 1,
             padding: "2px 4px 0 6px",
+            animation: open
+              ? "fdSheetRise .46s cubic-bezier(.16,.9,.3,1) .04s both"
+              : "none",
           }}
         >
-          <Box
-            sx={{
-              width: 34,
-              height: 34,
-              flexShrink: 0,
-              borderRadius: "11px",
-              display: "grid",
-              placeItems: "center",
-              background: "linear-gradient(135deg,#6366f1,#a855f7)",
-              color: "#fff",
-              fontWeight: 700,
-              fontSize: 15,
-              boxShadow: "0 12px 22px -14px rgba(99,102,241,0.9)",
-            }}
-          >
-            {name.slice(0, 1).toUpperCase()}
-          </Box>
+          <AvatarTile
+            name={name}
+            avatar={avatar}
+            size={34}
+            radius="11px"
+            fontSize={15}
+            onChange={onAvatarChange}
+          />
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography
               sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}
@@ -200,7 +211,16 @@ export default function PhoneHub({
           </ButtonBase>
         </Box>
 
-        <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            animation: open
+              ? "fdSheetRise .46s cubic-bezier(.16,.9,.3,1) .1s both"
+              : "none",
+          }}
+        >
           {mounted && (
             <AccountHubBody
               active={open}
@@ -216,7 +236,14 @@ export default function PhoneHub({
           )}
         </Box>
 
-        <Box sx={{ flexShrink: 0 }}>
+        <Box
+          sx={{
+            flexShrink: 0,
+            animation: open
+              ? "fdSheetRise .46s cubic-bezier(.16,.9,.3,1) .16s both"
+              : "none",
+          }}
+        >
           {mounted && <UploadDock inline cwd={cwd} onUpload={onUpload} />}
         </Box>
       </Box>

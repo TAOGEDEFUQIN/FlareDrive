@@ -110,6 +110,37 @@ export default function MusicDock() {
   const compact = vw < 720;
   const enabled = hasTrack;
 
+  /* 手机：点这条小播放器，展开成一整页的大播放器；往下拉就收回去 */
+  const [open, setOpen] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  const [sheetDrag, setSheetDrag] = useState(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  const onSheetStart = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const onSheetMove = (event: React.TouchEvent) => {
+    const start = touchStart.current;
+    if (!start) return;
+    const touch = event.touches[0];
+    const dy = touch.clientY - start.y;
+    const dx = touch.clientX - start.x;
+    if (!sheetDrag) {
+      if (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(dx)) return;
+      setSheetDrag(true);
+    }
+    setDragY(Math.max(0, dy));
+  };
+  const onSheetEnd = () => {
+    if (!touchStart.current) return;
+    touchStart.current = null;
+    const pulled = dragY;
+    setSheetDrag(false);
+    setDragY(0);
+    if (pulled > 110) setOpen(false);
+  };
+
   const controlSx = {
     flexShrink: 0,
     width: 28,
@@ -120,6 +151,7 @@ export default function MusicDock() {
   } as const;
 
   return (
+    <>
     <Box
       data-fd="musicpill"
       sx={{
@@ -136,6 +168,10 @@ export default function MusicDock() {
     >
       <Box
         ref={pillRef}
+        onClick={() => {
+          if (compact) setOpen(true);
+        }}
+        aria-label={compact ? "打开完整播放器" : undefined}
         sx={{
           ...PILL,
           position: "relative",
@@ -220,7 +256,10 @@ export default function MusicDock() {
 
         <IconButton
           size="small"
-          onClick={prev}
+          onClick={(event) => {
+            event.stopPropagation();
+            prev();
+          }}
           disabled={!enabled}
           aria-label="上一首"
           sx={{ ...controlSx, width: 26, height: 26 }}
@@ -230,7 +269,10 @@ export default function MusicDock() {
 
         <IconButton
           size="small"
-          onClick={togglePlay}
+          onClick={(event) => {
+            event.stopPropagation();
+            togglePlay();
+          }}
           disabled={!enabled}
           aria-label={s.playing ? "暂停" : "播放"}
           sx={{
@@ -257,7 +299,10 @@ export default function MusicDock() {
 
         <IconButton
           size="small"
-          onClick={next}
+          onClick={(event) => {
+            event.stopPropagation();
+            next();
+          }}
           disabled={!enabled}
           aria-label="下一首"
           sx={{ ...controlSx, width: 26, height: 26 }}
@@ -320,5 +365,224 @@ export default function MusicDock() {
         )}
       </Box>
     </Box>
+
+    {/* 手机：点小播放器展开的一整页播放器，往下拉收回去 */}
+    {compact && (
+      <Box
+        data-fd="musicfull"
+        aria-hidden={!open}
+        onTouchStart={onSheetStart}
+        onTouchMove={onSheetMove}
+        onTouchEnd={onSheetEnd}
+        onTouchCancel={onSheetEnd}
+        sx={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 1500,
+          display: "flex",
+          flexDirection: "column",
+          boxSizing: "border-box",
+          padding:
+            "calc(env(safe-area-inset-top) + 10px) 22px calc(env(safe-area-inset-bottom) + 18px)",
+          background: (theme) =>
+            theme.palette.mode === "dark"
+              ? "radial-gradient(120% 90% at 50% 0%, #2a2350 0%, #131730 58%, #0b0e1c 100%)"
+              : "radial-gradient(120% 90% at 50% 0%, #e8e4ff 0%, #f6f5ff 55%, #ffffff 100%)",
+          transform: open ? `translateY(${dragY}px)` : "translateY(102%)",
+          transition: sheetDrag
+            ? "none"
+            : `transform .46s cubic-bezier(.16,.9,.3,1), visibility 0s linear ${
+                open ? "0s" : ".46s"
+              }`,
+          visibility: open ? "visible" : "hidden",
+          pointerEvents: open ? "auto" : "none",
+          "@keyframes fdMusicDisc": {
+            from: { transform: "rotate(0deg)" },
+            to: { transform: "rotate(360deg)" },
+          },
+        }}
+      >
+        <Box
+          sx={{
+            width: 40,
+            height: 4,
+            flexShrink: 0,
+            margin: "4px auto 0",
+            borderRadius: 999,
+            backgroundColor: (theme) =>
+              theme.palette.mode === "dark"
+                ? "rgba(255,255,255,0.22)"
+                : "rgba(18,22,45,0.14)",
+          }}
+        />
+
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 3,
+            opacity: open ? 1 : 0,
+            transform: open ? "none" : "translateY(18px)",
+            transition: "opacity .4s ease .08s, transform .5s cubic-bezier(.16,.9,.3,1) .08s",
+          }}
+        >
+          <Box
+            sx={{
+              width: "min(66vw, 260px)",
+              aspectRatio: "1 / 1",
+              borderRadius: "28px",
+              display: "grid",
+              placeItems: "center",
+              background: enabled
+                ? "linear-gradient(140deg,#6366f1,#a855f7 60%,#7c3aed)"
+                : "rgba(148,163,184,0.28)",
+              boxShadow: enabled
+                ? "0 40px 80px -34px rgba(99,102,241,0.9)"
+                : "none",
+              "& svg": {
+                fontSize: "min(26vw,104px)",
+                color: "rgba(255,255,255,0.92)",
+                animation: "fdMusicDisc 16s linear infinite",
+                animationPlayState: s.playing ? "running" : "paused",
+              },
+            }}
+          >
+            <NoteIcon />
+          </Box>
+
+          <Box sx={{ textAlign: "center", minWidth: 0, width: "100%" }}>
+            <Typography
+              sx={{
+                fontSize: 17,
+                fontWeight: 700,
+                lineHeight: 1.3,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+              }}
+            >
+              {track?.name || "还没有在放歌"}
+            </Typography>
+            <Typography
+              sx={{
+                marginTop: "4px",
+                fontSize: 11.5,
+                color: "text.secondary",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {enabled
+                ? `${formatClock(s.time)} / ${formatClock(s.duration)}`
+                : "点一个音频文件就能听"}
+            </Typography>
+          </Box>
+        </Box>
+
+        <Box sx={{ flexShrink: 0, padding: "0 2px 4px" }}>
+          <Slider
+            min={0}
+            max={100}
+            step={0.5}
+            value={drag ?? progress}
+            onChange={(_, value) => setDrag(Number(value))}
+            onChangeCommitted={(_, value) => {
+              jumpTo(Number(value));
+              setDrag(null);
+            }}
+            disabled={!enabled || s.duration <= 0}
+            aria-label="播放进度"
+            sx={{
+              color: "primary.main",
+              padding: "10px 0 2px",
+              "& .MuiSlider-thumb": {
+                width: 14,
+                height: 14,
+                boxShadow: "0 6px 16px -4px rgba(99,102,241,0.9)",
+              },
+              "& .MuiSlider-rail": { opacity: 0.2 },
+              "& .MuiSlider-track": { border: "none" },
+              "&.Mui-disabled": { color: "rgba(148,163,184,0.4)" },
+            }}
+          />
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 3,
+              paddingTop: "4px",
+            }}
+          >
+            <IconButton
+              onClick={prev}
+              disabled={!enabled}
+              aria-label="上一首"
+              sx={{
+                width: 46,
+                height: 46,
+                color: "text.primary",
+                "& svg": { fontSize: 28 },
+                "&.Mui-disabled": { color: "rgba(148,163,184,0.45)" },
+              }}
+            >
+              <PrevIcon />
+            </IconButton>
+            <IconButton
+              onClick={togglePlay}
+              disabled={!enabled}
+              aria-label={s.playing ? "暂停" : "播放"}
+              sx={{
+                width: 66,
+                height: 66,
+                color: "#fff",
+                background: enabled
+                  ? "linear-gradient(135deg,#6366f1,#8b5cf6)"
+                  : "rgba(148,163,184,0.45)",
+                boxShadow: enabled
+                  ? "0 22px 40px -20px rgba(99,102,241,0.95)"
+                  : "none",
+                "& svg": { fontSize: 32 },
+                "&.Mui-disabled": { color: "rgba(255,255,255,0.72)" },
+              }}
+            >
+              {s.playing ? <PauseIcon /> : <PlayIcon />}
+            </IconButton>
+            <IconButton
+              onClick={next}
+              disabled={!enabled}
+              aria-label="下一首"
+              sx={{
+                width: 46,
+                height: 46,
+                color: "text.primary",
+                "& svg": { fontSize: 28 },
+                "&.Mui-disabled": { color: "rgba(148,163,184,0.45)" },
+              }}
+            >
+              <NextIcon />
+            </IconButton>
+          </Box>
+          <Typography
+            sx={{
+              marginTop: "8px",
+              textAlign: "center",
+              fontSize: 10.5,
+              color: "text.secondary",
+              letterSpacing: "0.4px",
+              opacity: 0.7,
+            }}
+          >
+            往下拉收起
+          </Typography>
+        </Box>
+      </Box>
+    )}
+    </>
   );
 }

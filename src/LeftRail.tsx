@@ -16,6 +16,7 @@ export default function LeftRail({
   open,
   onToggle,
   nickname,
+  avatar,
   weather,
   bucket,
   mode,
@@ -31,6 +32,7 @@ export default function LeftRail({
   open: boolean;
   onToggle: () => void;
   nickname: string;
+  avatar?: string;
   weather: WeatherInfo | null;
   bucket: DayBucket;
   mode: "light" | "dark";
@@ -64,6 +66,7 @@ export default function LeftRail({
           <GreetingBar
             variant="rail"
             nickname={nickname}
+            avatar={avatar}
             weather={weather}
             bucket={bucket}
             /* 左栏下面就是存储和账号，卡片本身不用再开弹窗 */
