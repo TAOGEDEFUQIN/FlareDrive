@@ -79,7 +79,7 @@ export default function PhotosView({
 
   if (loading) {
     return (
-      <Box sx={{ columnCount: { xs: 2, sm: 3, md: 4 }, columnGap: "8px", padding: "0 4px" }}>
+      <Box sx={{ columnCount: { xs: 2, sm: 3, md: 4 }, columnGap: "8px", padding: "2px 4px 0" }}>
         {Array.from({ length: 8 }).map((_, index) => (
           <Skeleton
             key={index}
@@ -157,7 +157,7 @@ export default function PhotosView({
   }
 
     return (
-    <Box sx={{ padding: "0 4px", marginTop: "-6px" }}>
+    <Box sx={{ padding: "2px 4px 0" }}>
       {groups.map(([month, items], groupIndex) => (
         <Box key={month} sx={{ marginBottom: "6px" }}>
           <Typography

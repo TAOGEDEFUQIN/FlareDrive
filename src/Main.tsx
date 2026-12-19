@@ -1395,7 +1395,9 @@ function Main({
         />
       </Box>
 
-      {/* 路径行：左边是路径（或搜索框），右边是所有文件操作，一行装下 */}
+      {/* 路径行：左边是路径（或搜索框），右边是所有文件操作，一行装下。
+          相册整行不要：新建文件夹、切视图在相册里用不上，去掉后图片直接顶上去 */}
+      {section !== "photos" && (
       <Box
         sx={{
           display: "flex",
@@ -1480,6 +1482,7 @@ function Main({
           onCreateFolder={onCreateFolder}
         />
       </Box>
+      )}
 
       <Box
         ref={scrollRef}
