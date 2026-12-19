@@ -18,20 +18,6 @@ function monthLabel(timestamp: number) {
   return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`;
 }
 
-function dayLabel(timestamp: number) {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getDate()} 日`;
-}
-
-function timeLabel(timestamp: number) {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function stampOf(file: FileItem) {
   const value = new Date(file.uploaded).getTime();
@@ -171,22 +157,12 @@ export default function PhotosView({
   }
 
     return (
-    <Box sx={{ padding: "0 4px" }}>
-      <Typography
-        sx={{
-          margin: "0 6px 10px",
-          fontSize: 11.5,
-          color: "text.secondary",
-        }}
-      >
-        按时间倒序 · 共 {photos.length} 张图片
-      </Typography>
-
+    <Box sx={{ padding: "0 4px", marginTop: "-6px" }}>
       {groups.map(([month, items], groupIndex) => (
         <Box key={month} sx={{ marginBottom: "6px" }}>
           <Typography
             sx={{
-              margin: "6px 6px 8px",
+              margin: "2px 6px 6px",
               fontSize: 13.5,
               fontWeight: 700,
               animation: `fdGreetIn .7s cubic-bezier(.16,.9,.3,1) ${
@@ -209,7 +185,7 @@ export default function PhotosView({
               columnGap: "8px",
             }}
           >
-            {items.map(({ file, at, idx }, index) => {
+            {items.map(({ file, idx }) => {
               const src = thumbs[file.key];
               return (
                 <ButtonBase
@@ -238,7 +214,6 @@ export default function PhotosView({
                     "&:hover": {
                       transform: "translateY(-2px) scale(1.01)",
                       boxShadow: "0 24px 44px -28px rgba(18,22,45,0.9)",
-                      "& .fd-photo-meta": { opacity: 1, transform: "none" },
                       "& img": { transform: "scale(1.04)" },
                     },
                     "&:active": { transform: "scale(.985)" },
@@ -287,47 +262,6 @@ export default function PhotosView({
                         <ImageIcon sx={{ fontSize: 26, opacity: 0.5 }} />
                       </Box>
                     )}
-                  </Box>
-
-                  <Box
-                    className="fd-photo-meta"
-                    sx={{
-                      position: "absolute",
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      padding: "16px 9px 7px",
-                      textAlign: "left",
-                      background:
-                        "linear-gradient(to top, rgba(10,12,24,0.78), rgba(10,12,24,0))",
-                      opacity: { xs: 1, sm: 0 },
-                      transform: { xs: "none", sm: "translateY(6px)" },
-                      transition: "opacity .35s, transform .35s",
-                    }}
-                  >
-                    <Typography
-                      sx={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: "#fff",
-                        lineHeight: 1.3,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        textShadow: "0 1px 6px rgba(0,0,0,0.5)",
-                      }}
-                    >
-                      {extractFilename(file.key)}
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontSize: 10,
-                        color: "rgba(255,255,255,0.78)",
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {dayLabel(at)} {timeLabel(at)}
-                    </Typography>
                   </Box>
                 </ButtonBase>
               );
