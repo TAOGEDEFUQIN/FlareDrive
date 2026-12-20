@@ -10,6 +10,18 @@ import { handleRequestPut } from "./put";
 import { RequestHandlerParams } from "./utils";
 import { handleRequestPost } from "./post";
 
+/**
+ * 受限伙伴账号（可选）：只允许读写存档目录，其余路径一律拒绝。
+ * 用于把云存档共享给朋友，而不暴露网盘里的其他文件。
+ */
+const PARTNER_ROOT = "GameSaves";
+const PARTNER_METHODS = ["GET", "HEAD", "PROPFIND", "PUT", "MKCOL", "DELETE"];
+
+function isPartnerPathAllowed(path: string) {
+  if (path.split("/").includes("..")) return false;
+  return path === PARTNER_ROOT || path.startsWith(`${PARTNER_ROOT}/`);
+}
+
 async function handleRequestOptions() {
   return new Response(null, {
     headers: {
@@ -42,6 +54,8 @@ export const onRequest: PagesFunction<{
   WEBDAV_USERNAME: string;
   WEBDAV_PASSWORD: string;
   WEBDAV_PUBLIC_READ?: string;
+  PARTNER_USERNAME?: string;
+  PARTNER_PASSWORD?: string;
 }> = async function (context) {
   const env = context.env;
   const request: Request = context.request;
@@ -84,8 +98,22 @@ export const onRequest: PagesFunction<{
     const expectedAuth = `Basic ${btoa(
       `${env.WEBDAV_USERNAME}:${env.WEBDAV_PASSWORD}`
     )}`;
-    if (auth !== expectedAuth)
-      return new Response("Unauthorized", { status: 401 });
+    if (auth !== expectedAuth) {
+      const partnerAuth =
+        env.PARTNER_USERNAME && env.PARTNER_PASSWORD
+          ? `Basic ${btoa(`${env.PARTNER_USERNAME}:${env.PARTNER_PASSWORD}`)}`
+          : "";
+      const isPartner = partnerAuth !== "" && auth === partnerAuth;
+      if (!isPartner) return new Response("Unauthorized", { status: 401 });
+      if (!isPartnerPathAllowed(path))
+        return new Response("Forbidden: this account can only access GameSaves", {
+          status: 403,
+        });
+      if (!PARTNER_METHODS.includes(request.method))
+        return new Response("Forbidden: method not allowed for this account", {
+          status: 403,
+        });
+    }
   }
 
   const method: string = (context.request as Request).method;
